@@ -1,5 +1,6 @@
-import {useRef,useState,type ReactNode} from 'react';
-import {AccessibilityInfo,ActivityIndicator,Animated,KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions,type StyleProp,type ViewStyle} from 'react-native';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {AccessibilityInfo,ActivityIndicator,Animated,Easing,KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions,type DimensionValue,type StyleProp,type ViewStyle} from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {elevation,layout,motion,typography,type Theme} from '../theme';
 import {useReducedMotion} from './motion';
@@ -18,8 +19,9 @@ export function Action({label,onPress,theme,primary=false,variant='secondary',di
   accessibilityState={{disabled:disabled||busy,busy,...(selected===undefined?{}:{selected})}} disabled={disabled||busy} onPress={()=>{play();onPress();}} onPressIn={()=>press(motion.pressScale)} onPressOut={()=>press(1)} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
   style={({pressed})=>[ui.action,{paddingHorizontal:fontScale>=1.5?layout.space.sm:layout.space.md,backgroundColor:variant==='danger'?theme.dangerSurface:primary?theme.accent:pressed||selected?theme.selection:'transparent',
    borderColor:focused?theme.text:variant==='danger'?theme.danger:primary||selected?theme.accent:variant==='quiet'?'transparent':theme.line,opacity:disabled&&!busy?motion.disabledOpacity:1}]}>
-  <Text style={[ui.actionText,{color:foreground,textAlign:selected===undefined?'center':'left'}]}>{label}</Text>
-  {busy?<ActivityIndicator accessible={false} color={foreground}/>:selected?<CheckMark color={foreground}/>:null}
+  <Text style={[ui.actionText,{color:foreground,textAlign:selected===undefined?'center':'left',opacity:busy?0:1}]}>{label}</Text>
+  {selected===undefined?null:<View accessible={false} style={ui.actionSlot}>{!busy&&selected?<CheckMark color={foreground}/>:null}</View>}
+  {busy?<View pointerEvents="none" style={ui.actionBusy}><ActivityIndicator accessible={false} size="small" color={foreground}/></View>:null}
  </Pressable></Animated.View>;
 }
 export function Choice({label,onPress,theme,disabled=false,busy=false,selected=false,hint,style}:Omit<ActionProps,'primary'|'variant'|'role'>){
@@ -35,6 +37,72 @@ export function NavigationRow({label,children,onPress,theme,disabled=false}:{lab
  return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={()=>{play();onPress();}} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)} style={({pressed})=>[ui.navigationRow,{backgroundColor:pressed?theme.selection:'transparent',borderColor:focused?theme.accent:theme.line,opacity:disabled?motion.disabledOpacity:1}]}>
   <View style={ui.navigationContent}><Text style={[typography.button,{color:theme.text}]}>{label}</Text>{children}</View><View accessible={false} style={[ui.chevron,{borderColor:theme.muted}]}/>
  </Pressable>;
+}
+export type StatusTone='pending'|'due'|'done'|'skipped'|'error';
+export function StatusDot({tone,theme,size=8}:{tone:StatusTone;theme:Theme;size?:number}){
+ return <View accessible={false} style={{width:size,height:size,borderRadius:size/2,backgroundColor:theme.status[tone].dot}}/>;
+}
+/** Status is always the tone's dot plus a short word, never color alone. */
+export function StatusPill({tone,theme,children}:{tone:StatusTone;theme:Theme;children:ReactNode}){
+ const color=theme.status[tone];
+ return <View accessible={false} style={[ui.statusPill,{backgroundColor:color.surface}]}><StatusDot tone={tone} theme={theme} size={7}/><Text style={[typography.tab,{fontWeight:'600',color:color.text}]}>{children}</Text></View>;
+}
+function ToggleTrack({value,theme}:{value:boolean;theme:Theme}){
+ const reduced=useReducedMotion(),position=useRef(new Animated.Value(value?1:0)).current;
+ useEffect(()=>{position.stopAnimation();if(reduced){position.setValue(value?1:0);return;}Animated.timing(position,{toValue:value?1:0,duration:motion.selection,useNativeDriver:false}).start();},[value,reduced,position]);
+ return <Animated.View accessible={false} pointerEvents="none" style={[ui.toggleTrack,{backgroundColor:position.interpolate({inputRange:[0,1],outputRange:[theme.line,theme.accent]}),borderColor:position.interpolate({inputRange:[0,1],outputRange:[theme.controlLine,theme.accent]})}]}>
+  <Animated.View style={[ui.toggleKnob,{backgroundColor:theme.card,borderColor:position.interpolate({inputRange:[0,1],outputRange:[theme.controlLine,theme.accent]}),transform:[{translateX:position.interpolate({inputRange:[0,1],outputRange:[0,20]})}]}]}>
+   {value?<Ionicons name="checkmark" size={12} color={theme.accent}/>:null}
+  </Animated.View>
+ </Animated.View>;
+}
+export function Toggle({value,onChange,theme,disabled=false}:{value:boolean;onChange:(value:boolean)=>void;theme:Theme;disabled?:boolean}){
+ return <Pressable accessibilityRole="switch" accessibilityState={{checked:value,disabled}} disabled={disabled} hitSlop={10} onPress={()=>onChange(!value)} style={disabled?{opacity:motion.disabledOpacity}:undefined}><ToggleTrack theme={theme} value={value}/></Pressable>;
+}
+type ListRowProps={label:string;theme:Theme;icon?:keyof typeof Ionicons.glyphMap;description?:string;onPress?:()=>void;disabled?:boolean;divider?:boolean;value?:string;status?:{tone:StatusTone;text:string};toggle?:{value:boolean;onChange:(value:boolean)=>void};hint?:string};
+/** One row for You and Account: icon circle, title, optional description, and one trailing affordance. */
+export function ListRow({label,theme,icon,description,onPress,disabled=false,divider=false,value,status,toggle,hint}:ListRowProps){
+ const base=[ui.listRow,divider&&{borderBottomWidth:1,borderColor:theme.line},disabled&&{opacity:motion.disabledOpacity}];
+ const body=<>
+  {icon?<View accessible={false} style={[ui.rowIcon,{backgroundColor:theme.highlightSurface}]}><Ionicons name={icon} size={20} color={theme.accent}/></View>:null}
+  <View style={ui.rowContent}><Text style={[typography.button,{color:theme.text}]}>{label}</Text>{description?<Text style={[typography.caption,{color:theme.muted}]}>{description}</Text>:null}</View>
+  {value?<Text style={[typography.caption,{color:theme.muted}]}>{value}</Text>:null}
+  {status?<StatusPill tone={status.tone} theme={theme}>{status.text}</StatusPill>:null}
+  {toggle?<ToggleTrack theme={theme} value={toggle.value}/>:onPress?<Ionicons accessible={false} name="chevron-forward" size={18} color={theme.muted}/>:null}
+ </>;
+ if(toggle)return <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{checked:toggle.value,disabled}} disabled={disabled} onPress={()=>toggle.onChange(!toggle.value)} style={({pressed})=>[base,pressed&&{backgroundColor:theme.selection}]}>{body}</Pressable>;
+ if(!onPress)return <View style={base}>{body}</View>;
+ return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={({pressed})=>[base,pressed&&{backgroundColor:theme.selection}]}>{body}</Pressable>;
+}
+const shimmerClock=new Animated.Value(0);
+let shimmerUsers=0,shimmerLoop:Animated.CompositeAnimation|null=null;
+/** One clock drives every skeleton so all bars pulse together. */
+function useShimmerOpacity(){
+ const reduced=useReducedMotion();
+ useEffect(()=>{
+  if(reduced)return;
+  shimmerUsers+=1;
+  if(!shimmerLoop){
+   shimmerClock.setValue(0);
+   shimmerLoop=Animated.loop(Animated.sequence([
+    Animated.timing(shimmerClock,{toValue:1,duration:motion.shimmer/2,easing:Easing.inOut(Easing.quad),useNativeDriver:true}),
+    Animated.timing(shimmerClock,{toValue:0,duration:motion.shimmer/2,easing:Easing.inOut(Easing.quad),useNativeDriver:true}),
+   ]));shimmerLoop.start();
+  }
+  return()=>{shimmerUsers-=1;if(shimmerUsers<=0&&shimmerLoop){shimmerLoop.stop();shimmerLoop=null;}};
+ },[reduced]);
+ return reduced?1:shimmerClock.interpolate({inputRange:[0,1],outputRange:[0.45,1]});
+}
+export function SkeletonBar({theme,width='100%',height=16,radius=layout.radius.small,style}:{theme:Theme;width?:DimensionValue;height?:number;radius?:number;style?:StyleProp<ViewStyle>}){
+ const opacity=useShimmerOpacity();
+ return <Animated.View accessible={false} style={[{width,height,borderRadius:radius,backgroundColor:theme.selection,opacity},style]}/>;
+}
+export function SkeletonCircle({theme,size=40,style}:{theme:Theme;size?:number;style?:StyleProp<ViewStyle>}){
+ const opacity=useShimmerOpacity();
+ return <Animated.View accessible={false} style={[{width:size,height:size,borderRadius:size/2,backgroundColor:theme.selection,opacity},style]}/>;
+}
+export function SkeletonCard({theme,children,style}:{theme:Theme;children:ReactNode;style?:StyleProp<ViewStyle>}){
+ return <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[ui.card,{backgroundColor:theme.card},style]}>{children}</View>;
 }
 export function Copy({children,theme,kind='body',live=false}:{children:ReactNode;theme:Theme;kind?:'body'|'muted'|'title'|'hero'|'question'|'caption';live?:boolean}){
  return <Text accessibilityRole={kind==='title'||kind==='hero'||kind==='question'?'header':undefined} accessibilityLiveRegion={live?'polite':undefined}
@@ -67,6 +135,10 @@ export const ui=StyleSheet.create({
  actionText:{...typography.button,flexShrink:1},indicator:{width:layout.icon,height:layout.icon,alignItems:'center',justifyContent:'center'},checkStroke:{width:7,height:12,borderRightWidth:2,borderBottomWidth:2,transform:[{rotate:'45deg'},{translateY:-2}]},
  choice:{minHeight:layout.choiceHeight,borderWidth:1,borderRadius:layout.radius.control,padding:layout.space.md,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:layout.space.md},choiceIndicator:{width:layout.icon,height:layout.icon,borderWidth:1,borderRadius:layout.radius.pill,alignItems:'center',justifyContent:'center'},
  navigationRow:{minHeight:layout.choiceHeight,paddingVertical:layout.space.md,paddingHorizontal:layout.space.sm,borderBottomWidth:1,flexDirection:'row',alignItems:'center',gap:layout.space.md},navigationContent:{flex:1,gap:layout.space.xs,justifyContent:'center'},chevron:{width:8,height:8,borderTopWidth:2,borderRightWidth:2,transform:[{rotate:'45deg'}],marginRight:layout.space.xs},
+ actionSlot:{width:layout.icon,height:layout.icon,alignItems:'center',justifyContent:'center'},actionBusy:{position:'absolute',top:0,left:0,right:0,bottom:0,alignItems:'center',justifyContent:'center'},
+ listRow:{minHeight:56,paddingVertical:layout.space.sm,flexDirection:'row',alignItems:'center',gap:layout.space.md},rowIcon:{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center'},rowContent:{flex:1,gap:2},
+ statusPill:{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:layout.space.sm,paddingVertical:2,borderRadius:layout.radius.pill},
+ toggleTrack:{width:48,height:28,borderRadius:14,borderWidth:1,padding:2,justifyContent:'center'},toggleKnob:{width:22,height:22,borderRadius:11,borderWidth:1,alignItems:'center',justifyContent:'center'},
  copy:typography.body,title:typography.title,hero:typography.hero,
  card:{padding:layout.space.md,borderRadius:layout.radius.control,gap:layout.space.md},taskCard:{padding:layout.space.lg,borderRadius:layout.radius.card,boxShadow:elevation.task},
  status:{padding:layout.space.md,borderRadius:layout.radius.small},progressTrack:{flexDirection:'row',gap:layout.space.xs},progressSegment:{height:layout.space.xs,flex:1,borderRadius:layout.radius.pill},

@@ -7,7 +7,7 @@ import {previewAnswerList,type PreviewAnswers} from './preview';
 import {useNetwork} from './use-network';
 import type {DiscoveryQuestion} from './core/types';
 import {layout,type Theme} from './theme';
-import {Action,Card,Copy,LoadingCard,NavigationRow,StatusBanner,ui} from './components/native-ui';
+import {Action,Card,Copy,ListRow,LoadingCard,StatusBanner,ui} from './components/native-ui';
 import {ProfilePanel} from './components/ProfilePanel';
 import {QuestionInput} from './components/QuestionInput';
 import {TopicSheet} from './components/TopicSheet';
@@ -349,12 +349,12 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
     {tab==='you'&&<View style={ui.stack}>
      <Copy theme={theme} kind="hero">You</Copy>
      <Copy theme={theme} kind="muted">{userLabel}</Copy>
-     <NavigationRow label="Your reflections" theme={theme} onPress={()=>setTab('about')}><Copy theme={theme} kind="caption">What Nudge has noticed, plus your question preferences.</Copy></NavigationRow>
-     <NavigationRow label="Your answers" theme={theme} onPress={()=>setTab('recent')}><Copy theme={theme} kind="caption">Review, correct or remove anything you saved.</Copy></NavigationRow>
-     <NavigationRow label="Tools & data" theme={theme} onPress={()=>setTab('tools')}><Copy theme={theme} kind="caption">Memories, patterns, circles and your data.</Copy></NavigationRow>
-     <NavigationRow label="Account & settings" theme={theme} onPress={()=>setTab('account')}><Copy theme={theme} kind="caption">Profile, privacy, terms and sign out.</Copy></NavigationRow>
-     <NavigationRow label="Privacy policy" theme={theme} onPress={()=>setTab('privacy')}><Copy theme={theme} kind="caption">What we collect, why, and the controls you have.</Copy></NavigationRow>
-     <NavigationRow label="Pause or delete account" theme={theme} onPress={()=>setTab('exit')}><Copy theme={theme} kind="caption">Take a break, or leave for good. Tell us why first.</Copy></NavigationRow>
+     <ListRow divider icon="sparkles-outline" label="Your reflections" description="What Nudge has noticed, plus your question preferences." theme={theme} onPress={()=>setTab('about')}/>
+     <ListRow divider icon="reader-outline" label="Your answers" description="Review, correct or remove anything you saved." theme={theme} onPress={()=>setTab('recent')}/>
+     <ListRow divider icon="grid-outline" label="Tools & data" description="Memories, patterns, circles and your data." theme={theme} onPress={()=>setTab('tools')}/>
+     <ListRow divider icon="settings-outline" label="Account & settings" description="Profile, privacy, terms and sign out." theme={theme} onPress={()=>setTab('account')}/>
+     <ListRow divider icon="document-text-outline" label="Privacy policy" description="What we collect, why, and the controls you have." theme={theme} onPress={()=>setTab('privacy')}/>
+     <ListRow divider icon="exit-outline" label="Pause or delete account" description="Take a break, or leave for good. Tell us why first." theme={theme} onPress={()=>setTab('exit')}/>
     </View>}
     </>}
    </View>

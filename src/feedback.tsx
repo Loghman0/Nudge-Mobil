@@ -7,7 +7,7 @@ import {secureStorage} from './secure-storage';
 type Preferences={sound:boolean;touch:boolean};
 const initial:Preferences={sound:true,touch:true};
 const key='nudge.feedback.v1';
-const FeedbackContext=createContext({preferences:initial,error:'',play:(_kind:'tap'|'saved'='tap')=>{},setPreference:async(_name:keyof Preferences,_enabled:boolean)=>{}});
+const FeedbackContext=createContext({preferences:initial,error:'',play:(_kind:'tap'|'saved'='tap')=>{},success:()=>{},setPreference:async(_name:keyof Preferences,_enabled:boolean)=>{}});
 export const useFeedback=()=>useContext(FeedbackContext);
 /** Two short mechanical mouse samples. No synthesized tones, streams, recording or background audio. */
 export function FeedbackProvider({children}:{children:ReactNode}){
@@ -27,11 +27,19 @@ export function FeedbackProvider({children}:{children:ReactNode}){
   const player=kind==='saved'?release:click,stamp=generation.current;player.volume=.20;
   void player.seekTo(0).then(()=>{if(alive.current&&active.current&&preferencesRef.current.sound&&stamp===generation.current)player.play();}).catch(()=>{});
  },[click,release]);
+ /** Soft success haptic and the existing release sound. Both follow their preference switches. */
+ const success=useCallback(()=>{
+  if(!active.current||!alive.current)return;
+  if(preferencesRef.current.touch)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(()=>{});
+  if(!preferencesRef.current.sound||!audioReady.current)return;
+  const stamp=generation.current;release.volume=.20;
+  void release.seekTo(0).then(()=>{if(alive.current&&active.current&&preferencesRef.current.sound&&stamp===generation.current)release.play();}).catch(()=>{});
+ },[release]);
  async function setPreference(name:keyof Preferences,enabled:boolean){
   const next={...preferencesRef.current,[name]:enabled};preferencesRef.current=next;setPreferences(next);generation.current++;
   if(!next.sound){click.pause();release.pause();}
   const write=writes.current.catch(()=>{}).then(()=>secureStorage.setItem(key,JSON.stringify(next)));writes.current=write;
   try{await write;if(alive.current)setError('');}catch{if(alive.current)setError('Could not keep this preference. Try again.');}
  }
- return <FeedbackContext.Provider value={{preferences,error,play,setPreference}}>{children}</FeedbackContext.Provider>;
+ return <FeedbackContext.Provider value={{preferences,error,play,success,setPreference}}>{children}</FeedbackContext.Provider>;
 }

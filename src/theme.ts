@@ -10,12 +10,14 @@ const palette={
  amber:'#e08a3c',amberWash:'#fbeede',controlLine:'#7d8695',
 };
 export const themes={
- light:{surface:palette.mist,card:palette.paper,pressed:palette.paleBlue,text:palette.ink,muted:palette.slate,line:palette.line,controlLine:palette.controlLine,accent:palette.blue,onAccent:palette.white,selection:palette.paleBlue,scrim:palette.scrim,success:palette.green,successSurface:palette.greenWash,danger:palette.red,dangerSurface:palette.redWash,warning:palette.ochre,warningSurface:palette.ochreWash,highlight:palette.blue,highlightSurface:palette.paleBlue},
- dark:{surface:palette.night,card:palette.deep,pressed:palette.deepBlue,text:palette.bright,muted:palette.soft,line:palette.darkLine,controlLine:palette.soft,accent:palette.lightBlue,onAccent:palette.night,selection:palette.deepBlue,scrim:palette.scrim,success:palette.lightGreen,successSurface:palette.darkGreen,danger:palette.lightRed,dangerSurface:palette.darkRed,warning:palette.lightOchre,warningSurface:palette.darkOchre,highlight:palette.lightOchre,highlightSurface:palette.darkOchre},
+ light:{surface:palette.mist,card:palette.paper,pressed:palette.paleBlue,text:palette.ink,muted:palette.slate,line:palette.line,controlLine:palette.controlLine,accent:palette.blue,onAccent:palette.white,selection:palette.paleBlue,scrim:palette.scrim,success:palette.green,successSurface:palette.greenWash,danger:palette.red,dangerSurface:palette.redWash,warning:palette.ochre,warningSurface:palette.ochreWash,highlight:palette.blue,highlightSurface:palette.paleBlue,
+  status:{pending:{dot:palette.amber,surface:palette.amberWash,text:palette.ochre},due:{dot:palette.blue,surface:palette.paleBlue,text:palette.blue},done:{dot:palette.green,surface:palette.greenWash,text:palette.green},skipped:{dot:palette.slate,surface:palette.line,text:palette.slate},error:{dot:palette.red,surface:palette.redWash,text:palette.red}}},
+ dark:{surface:palette.night,card:palette.deep,pressed:palette.deepBlue,text:palette.bright,muted:palette.soft,line:palette.darkLine,controlLine:palette.soft,accent:palette.lightBlue,onAccent:palette.night,selection:palette.deepBlue,scrim:palette.scrim,success:palette.lightGreen,successSurface:palette.darkGreen,danger:palette.lightRed,dangerSurface:palette.darkRed,warning:palette.lightOchre,warningSurface:palette.darkOchre,highlight:palette.lightOchre,highlightSurface:palette.darkOchre,
+  status:{pending:{dot:palette.lightOchre,surface:palette.darkOchre,text:palette.lightOchre},due:{dot:palette.lightBlue,surface:palette.deepBlue,text:palette.lightBlue},done:{dot:palette.lightGreen,surface:palette.darkGreen,text:palette.lightGreen},skipped:{dot:palette.soft,surface:palette.deepBlue,text:palette.soft},error:{dot:palette.lightRed,surface:palette.darkRed,text:palette.lightRed}}},
 };
 export type Theme=typeof themes.light;
 export const layout={space:{xs:4,sm:8,md:16,lg:24,xl:32,xxl:48},radius:{small:14,control:20,card:26,pill:999},target:48,choiceHeight:64,icon:24,maxWidth:560};
-export const motion={pressIn:65,pressOut:120,screen:230,enter:240,exit:160,pressScale:0.97,disabledOpacity:0.45};
+export const motion={pressIn:65,pressOut:120,selection:220,shimmer:1200,screen:230,enter:240,exit:160,pressScale:0.97,disabledOpacity:0.45};
 export const elevation={task:'0 6px 20px rgba(44,40,35,0.10)',sheet:'0 -4px 24px rgba(44,40,35,0.14)'};
 // Derived from the existing Nudge screens; one ramp for preview and signed-in UI.
 export const typography={

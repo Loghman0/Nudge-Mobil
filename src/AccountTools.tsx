@@ -1,11 +1,11 @@
-import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {BackHandler,Linking,Pressable,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
+import {useEffect,useRef,useState} from 'react';
+import {BackHandler,Linking,StyleSheet,Text,TextInput,View} from 'react-native';
 import {File,Paths} from 'expo-file-system';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import {AccountApi,AccountApiError,type AccountBasics,type AccountSnapshot,type CheckIn} from './account-api';
 import {layout,typography,type Theme} from './theme';
-import {Action,Card,Copy,LoadingCard,StatusBanner,ui} from './components/native-ui';
+import {Action,Card,Copy,ListRow,LoadingCard,StatusBanner,ui} from './components/native-ui';
 import {GoogleButton} from './components/GoogleButton';
 import {TextField} from './components/TextField';
 import {type AuthProvider} from './auth-form';
@@ -13,14 +13,6 @@ import {useFeedback} from './feedback';
 type Section='menu'|'basics'|'privacy'|'terms'|'checkins';
 type Danger='reset'|'history'|'delete';
 export interface AccountToolsProps{theme:Theme;api:AccountApi;onSignOut:()=>Promise<void>;onReauthenticate?:()=>Promise<void>;provider?:AuthProvider;onReauthenticateWithPassword?:(password:string)=>Promise<void>;onDataChanged?:()=>Promise<void>|void;onTermsAccepted?:()=>Promise<void>|void;onDecision?:(id:string)=>void;onExit?:()=>void;onPrivacyPage?:()=>void;onExitPage?:()=>void}
-function SettingsRow({icon,label,caption,theme,onPress,disabled,right}:{icon:keyof typeof Ionicons.glyphMap;label:string;caption:string;theme:Theme;onPress?:()=>void;disabled?:boolean;right?:ReactNode}){
- return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled:!!disabled}} disabled={disabled||!onPress} onPress={onPress}
-  style={({pressed})=>[styles.row,{opacity:disabled?0.45:pressed?0.7:1}]}>
-  <View style={[styles.badge,{backgroundColor:theme.highlightSurface}]}><Ionicons name={icon} size={20} color={theme.accent}/></View>
-  <View style={styles.rowText}><Copy theme={theme}>{label}</Copy><Copy theme={theme} kind="caption">{caption}</Copy></View>
-  {right??<Ionicons name="chevron-forward" size={18} color={theme.muted}/>}
- </Pressable>;
-}
 /** Renders within the Account tab's existing scroll container. */
 export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='other',onReauthenticateWithPassword,onDataChanged,onTermsAccepted,onDecision,onExit,onPrivacyPage,onExitPage}:AccountToolsProps){
  const feedback=useFeedback();
@@ -84,17 +76,17 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
   {uncertain&&!error&&<Action label="Reload account before continuing" theme={theme} disabled={busy} onPress={()=>void reload()}/>}
   {section==='menu'&&<View style={ui.stack}>
    <Copy theme={theme} kind="caption">Profile</Copy>
-   <Card theme={theme}><SettingsRow icon="person-circle-outline" label="Edit profile" caption="Name, country, language and occupation" theme={theme} disabled={disabled} onPress={()=>setSection('basics')}/></Card>
+   <Card theme={theme}><ListRow icon="person-circle-outline" label="Edit profile" description="Name, country, language and occupation" theme={theme} disabled={disabled} onPress={()=>setSection('basics')}/></Card>
    <Copy theme={theme} kind="caption">Preferences</Copy>
    <Card theme={theme}>
-    <SettingsRow icon="volume-high-outline" label="Gentle sounds" caption="Soft feedback when you save" theme={theme} disabled={disabled} onPress={()=>void feedback.setPreference('sound',!feedback.preferences.sound)} right={<Switch value={feedback.preferences.sound} onValueChange={value=>void feedback.setPreference('sound',value)} disabled={disabled} trackColor={{false:theme.controlLine,true:theme.accent}} thumbColor={theme.card}/>}/>
-    <SettingsRow icon="notifications-outline" label="Check-ins" caption="Return to choices you made" theme={theme} disabled={disabled} onPress={()=>void loadChecks()}/>
+    <ListRow icon="volume-high-outline" label="Gentle sounds" description="Soft feedback when you save" theme={theme} disabled={disabled} toggle={{value:feedback.preferences.sound,onChange:value=>void feedback.setPreference('sound',value)}}/>
+    <ListRow icon="notifications-outline" label="Check-ins" description="Return to choices you made" theme={theme} disabled={disabled} onPress={()=>void loadChecks()}/>
    </Card>
    <Copy theme={theme} kind="caption">Privacy & data</Copy>
    <Card theme={theme}>
-    <SettingsRow icon="shield-checkmark-outline" label="Privacy and data" caption="AI assistance and data controls" theme={theme} disabled={disabled} onPress={()=>setSection('privacy')}/>
-    <SettingsRow icon="document-text-outline" label="Privacy policy" caption="How we use your data, in plain language" theme={theme} disabled={disabled} onPress={onPrivacyPage??(()=>void openPolicy('/privacy'))}/>
-    {onExitPage&&<SettingsRow icon="exit-outline" label="Pause or delete account" caption="Take a break, or leave for good" theme={theme} disabled={disabled} onPress={onExitPage}/>}
+    <ListRow icon="shield-checkmark-outline" label="Privacy and data" description="AI assistance and data controls" theme={theme} disabled={disabled} onPress={()=>setSection('privacy')}/>
+    <ListRow icon="document-text-outline" label="Privacy policy" description="How we use your data, in plain language" theme={theme} disabled={disabled} onPress={onPrivacyPage??(()=>void openPolicy('/privacy'))}/>
+    {onExitPage&&<ListRow icon="exit-outline" label="Pause or delete account" description="Take a break, or leave for good" theme={theme} disabled={disabled} onPress={onExitPage}/>}
    </Card>
    {!!feedback.error&&<Copy theme={theme} live>{feedback.error}</Copy>}
    {data&&data.profile.terms_version!==data.policyVersion&&<Action label="Review the current terms" theme={theme} disabled={disabled} onPress={()=>setSection('terms')}/>}
@@ -143,8 +135,6 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
  </View>;
 }
 const styles=StyleSheet.create({
- row:{flexDirection:'row',alignItems:'center',gap:layout.space.md,minHeight:layout.target,paddingVertical:layout.space.xs},
- badge:{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center'},
  rowText:{flex:1,gap:2},
  profileHead:{flexDirection:'row',alignItems:'center',gap:layout.space.md},
  avatar:{width:64,height:64,borderRadius:32,alignItems:'center',justifyContent:'center'},

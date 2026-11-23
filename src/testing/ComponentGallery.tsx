@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {BackHandler,ScrollView,View,type ScrollViewInstance} from 'react-native';
 import {layout,type Theme} from '../theme';
-import {Action,ActionMenu,Card,Choice,Copy,LoadingCard,NavigationRow,ProgressIndicator,StatusBanner,ui} from '../components/native-ui';
+import {Action,ActionMenu,Card,Choice,Copy,ListRow,LoadingCard,NavigationRow,ProgressIndicator,SkeletonBar,SkeletonCard,SkeletonCircle,StatusBanner,StatusDot,StatusPill,Toggle,ui} from '../components/native-ui';
 import {NoteReview} from '../components/NoteReview';
 import {MoreApi} from '../more-api';
 import {MonthlyRecap} from '../components/MonthlyRecap';
@@ -12,6 +12,7 @@ import {EmailPasswordForm} from '../components/EmailPasswordForm';
 import {GoogleButton} from '../components/GoogleButton';
 import {NavigationDrawer,type NativePage} from '../components/NavigationDrawer';
 import {onboardingPool,type DiscoveryResponse} from '../preview';
+import {useFeedback} from '../feedback';
 
 // Synthetic transports are isolated behind the development-only gallery import.
 const noteApi=new MoreApi({baseUrl:'https://nudge.test',accessToken:async()=>'synthetic-gallery',fetch:async(url,init)=>new Response(JSON.stringify(String(url).endsWith('/recap')?{text:'You recorded three completed decisions, two about food and one about work. Two outcomes were rated, with an average of four out of five. These are recorded outcomes, not a prediction.',sampleSize:3,sampled:false,windowStart:'2026-10-11T12:00:00Z',asOf:'2026-11-10T12:00:00Z'}:String(url).endsWith('/extract')?{draft:{generation:0,suggestions:[{kind:'habit',content:'I read every evening.'},{kind:'goal',content:'I want to run five kilometers.'}]}}:{saved:JSON.parse(String(init?.body)).memories.length}),{status:200,headers:{'Content-Type':'application/json'}})});
@@ -21,6 +22,8 @@ export function ComponentGallery({theme,onClose}:{theme:Theme;onClose:()=>void})
  const [page,setPage]=useState<Page>('controls'),[selected,setSelected]=useState(false),[text,setText]=useState(''),[notice,setNotice]=useState('');
  const [busy,setBusy]=useState(false),[sheet,setSheet]=useState(false),[drawer,setDrawer]=useState(false),[destination,setDestination]=useState<NativePage>('today');
  const [draft,setDraft]=useState(emptyDecisionDraft),[step,setStep]=useState<0|1|2|3>(0),[answer,setAnswer]=useState<DiscoveryResponse|null>(null);
+ const [sound,setSound]=useState(true),[quietHours,setQuietHours]=useState(false),[demoBusy,setDemoBusy]=useState(false);
+ const {play,success}=useFeedback();
  const scroll=useRef<ScrollViewInstance>(null);
  useEffect(()=>{const listener=BackHandler.addEventListener('hardwareBackPress',()=>{if(busy)return true;if(page!=='controls'){setPage('controls');return true;}onClose();return true;});return()=>listener.remove();},[onClose,page,busy]);
  useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false});setNotice('');},[page]);
@@ -31,7 +34,19 @@ export function ComponentGallery({theme,onClose}:{theme:Theme;onClose:()=>void})
   {!!notice&&<StatusBanner theme={theme} tone="success">{notice}</StatusBanner>}
   {page==='controls'&&<>
    <Card theme={theme}><NavigationRow label="Review question controls" theme={theme} onPress={()=>setPage('questions')}/><NavigationRow label="Review comparison controls" theme={theme} onPress={()=>setPage('compare')}/><NavigationRow label="Review note controls" theme={theme} onPress={()=>setPage('notes')}/><NavigationRow label="Review recap controls" theme={theme} onPress={()=>setPage('recap')}/><NavigationRow label="Review authentication controls" theme={theme} onPress={()=>setPage('auth')}/></Card>
-   <View style={ui.stack}><Copy theme={theme} kind="title">Actions and answers</Copy><Action label="Primary action" theme={theme} primary onPress={()=>setNotice('Primary action activated.')}/><Action label="Secondary action" theme={theme} onPress={()=>setNotice('Secondary action activated.')}/><Action label="Quiet action" theme={theme} variant="quiet" onPress={()=>setNotice('Quiet action activated.')}/><Action label="Review deletion" theme={theme} variant="danger" onPress={()=>setSheet(true)}/><Choice label="Select this answer" theme={theme} selected={selected} onPress={()=>setSelected(!selected)}/><Action label="Disabled action" theme={theme} disabled onPress={()=>{}}/><Action label="Saving…" theme={theme} primary busy onPress={()=>{}}/></View>
+   <View style={ui.stack}><Copy theme={theme} kind="title">Actions</Copy><Action label="Primary action" theme={theme} primary onPress={()=>setNotice('Primary action activated.')}/><Action label="Secondary action" theme={theme} onPress={()=>setNotice('Secondary action activated.')}/><Action label="Quiet action" theme={theme} variant="quiet" onPress={()=>setNotice('Quiet action activated.')}/><Action label="Danger action" theme={theme} variant="danger" onPress={()=>setSheet(true)}/><Action label="Selected step" theme={theme} selected onPress={()=>setNotice('Selected step activated.')}/><Action label="Disabled action" theme={theme} disabled onPress={()=>{}}/><View style={ui.row}><View style={{flex:1}}><Action label="Save answer" theme={theme} primary onPress={()=>setNotice('Static width reference.')}/></View><View style={{flex:1}}><Action label="Save answer" theme={theme} primary busy={demoBusy} onPress={()=>{}}/></View></View><Action label="Show saving state" theme={theme} onPress={()=>{setDemoBusy(true);setTimeout(()=>setDemoBusy(false),1200);}}/><Choice label="Select this answer" theme={theme} selected={selected} onPress={()=>setSelected(!selected)}/></View>
+   <View style={ui.stack}><Copy theme={theme} kind="title">List rows</Copy><Card theme={theme}>
+    <ListRow icon="sparkles-outline" label="Row with chevron" description="Icon circle, title and description" theme={theme} onPress={()=>setNotice('Row pressed.')}/>
+    <ListRow icon="reader-outline" label="Row with value" value="English" theme={theme} onPress={()=>setNotice('Row pressed.')}/>
+    <ListRow icon="notifications-outline" label="Row with status" status={{tone:'due',text:'Due'}} theme={theme} onPress={()=>setNotice('Row pressed.')}/>
+    <ListRow icon="volume-high-outline" label="Row with toggle" toggle={{value:sound,onChange:setSound}} theme={theme}/>
+    <ListRow icon="grid-outline" label="Row without chevron" theme={theme}/>
+    <ListRow icon="exit-outline" label="Disabled row" theme={theme} disabled onPress={()=>{}}/>
+   </Card></View>
+   <View style={ui.stack}><Copy theme={theme} kind="title">Toggles</Copy><Card theme={theme}><ListRow label="Off state" toggle={{value:quietHours,onChange:setQuietHours}} theme={theme}/><ListRow label="On state" toggle={{value:sound,onChange:setSound}} theme={theme}/></Card><View style={ui.row}><Toggle value={false} onChange={()=>{}} theme={theme}/><Toggle value onChange={()=>{}} theme={theme}/><Toggle value disabled onChange={()=>{}} theme={theme}/></View></View>
+   <View style={ui.stack}><Copy theme={theme} kind="title">Status</Copy><View style={ui.row}><StatusPill tone="pending" theme={theme}>Pending</StatusPill><StatusPill tone="due" theme={theme}>Due</StatusPill><StatusPill tone="done" theme={theme}>Done</StatusPill><StatusPill tone="skipped" theme={theme}>Skipped</StatusPill><StatusPill tone="error" theme={theme}>Error</StatusPill></View><View style={ui.row}><StatusDot tone="pending" theme={theme}/><StatusDot tone="due" theme={theme}/><StatusDot tone="done" theme={theme}/><StatusDot tone="skipped" theme={theme}/><StatusDot tone="error" theme={theme}/></View></View>
+   <View style={ui.stack}><Copy theme={theme} kind="title">Skeletons</Copy><SkeletonCard theme={theme}><SkeletonBar theme={theme} width="60%"/><SkeletonBar theme={theme}/><View style={ui.row}><SkeletonCircle theme={theme}/><View style={{flex:1,gap:8}}><SkeletonBar theme={theme} width="80%"/><SkeletonBar theme={theme} width="50%"/></View></View></SkeletonCard><SkeletonBar theme={theme} height={56} radius={layout.radius.small}/></View>
+   <View style={ui.stack}><Copy theme={theme} kind="title">Feedback</Copy><View style={ui.row}><Action label="Light select" theme={theme} onPress={()=>{play();setNotice('Light haptic and tap sound.');}}/><Action label="Success save" theme={theme} onPress={()=>{success();setNotice('Success haptic and save sound.');}}/></View></View>
    <View style={ui.stack}><Copy theme={theme} kind="title">Text and validation</Copy><DecisionField label="Option name" value={text} onChange={setText} theme={theme}/>{!text&&<StatusBanner theme={theme} tone="warning">Add an option name to continue.</StatusBanner>}<Action label="Continue" theme={theme} primary disabled={!text.trim()} onPress={()=>{setNotice('Option accepted in this test.');setText('');}}/></View>
    <Action label="Open bottom sheet" theme={theme} onPress={()=>setSheet(true)}/><Action label="Open navigation drawer" theme={theme} onPress={()=>setDrawer(true)}/>
    <LoadingCard label="Loading your question…" theme={theme}/><StatusBanner theme={theme} tone="danger">Connection unavailable. Your draft is still here.</StatusBanner><Action label="Retry" theme={theme} onPress={()=>setNotice('Synthetic retry completed.')}/>
