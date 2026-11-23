@@ -405,32 +405,32 @@
   },
   {
     "id": "play-humor",
-    "version": 2,
+    "version": 3,
     "familyId": "play-humor",
     "domain": "play",
-    "subdomain": "humor",
-    "prompt": "Think of something that made you laugh recently. What was it closest to?",
+    "subdomain": "games",
+    "prompt": "You have an hour to play. What would make it feel like time well spent?",
     "format": "choice",
     "choices": [
       {
         "id": "a",
-        "label": "Something ridiculously unexpected."
+        "label": "Build or make something, like Minecraft."
       },
       {
         "id": "b",
-        "label": "A sharp or sarcastic comment."
+        "label": "Compete and climb ranks, like Fortnite."
       },
       {
         "id": "c",
-        "label": "Someone laughing at their own mistake."
+        "label": "Something calm I can drop into without effort."
       },
       {
         "id": "d",
-        "label": "A small everyday thing we all recognize."
+        "label": "Whatever friends are playing, so I can join them."
       },
       {
         "id": "e",
-        "label": "An inside joke that wouldn't make sense to anyone else."
+        "label": "A game I have never tried before."
       }
     ],
     "purpose": "evidence",
@@ -439,7 +439,6 @@
     "estimatedSeconds": 20,
     "status": "published",
     "source": "starter",
-    "preview": true,
     "allowedResponses": [
       "depends",
       "neither",
@@ -447,53 +446,91 @@
     ],
     "review": {
       "type": "authored_seed",
-      "version": 2
+      "version": 3
     },
+    "preview": true,
     "signals": [
       {
         "optionId": "a",
-        "attributeKey": "play.recent_humor",
-        "value": "absurd",
-        "statement": "You recalled laughing at something ridiculously unexpected.",
-        "scope": "something that made you laugh recently",
+        "attributeKey": "play.session.preference",
+        "value": "creation",
+        "statement": "You said an hour of play feels well spent when you can build or make something, like Minecraft.",
+        "scope": "an hour of free play",
         "kind": "preference",
-        "strength": "direct"
+        "strength": "direct",
+        "criterion": {
+          "label": "Room to create",
+          "decisionDomains": [
+            "play",
+            "hobbies",
+            "creativity"
+          ]
+        }
       },
       {
         "optionId": "b",
-        "attributeKey": "play.recent_humor",
-        "value": "sarcastic",
-        "statement": "You recalled laughing at a sharp or sarcastic comment.",
-        "scope": "something that made you laugh recently",
+        "attributeKey": "play.session.preference",
+        "value": "competition",
+        "statement": "You said an hour of play feels well spent when you can compete and climb ranks, like Fortnite.",
+        "scope": "an hour of free play",
         "kind": "preference",
-        "strength": "direct"
+        "strength": "direct",
+        "criterion": {
+          "label": "Competition and rank",
+          "decisionDomains": [
+            "play",
+            "hobbies"
+          ]
+        }
       },
       {
         "optionId": "c",
-        "attributeKey": "play.recent_humor",
-        "value": "own_mistake",
-        "statement": "You recalled laughing with someone about their own mistake.",
-        "scope": "something that made you laugh recently",
+        "attributeKey": "play.session.preference",
+        "value": "ease",
+        "statement": "You said an hour of play feels well spent when it is calm and easy to drop into.",
+        "scope": "an hour of free play",
         "kind": "preference",
-        "strength": "direct"
+        "strength": "direct",
+        "criterion": {
+          "label": "Low effort to start",
+          "decisionDomains": [
+            "play",
+            "hobbies",
+            "rest"
+          ]
+        }
       },
       {
         "optionId": "d",
-        "attributeKey": "play.recent_humor",
-        "value": "everyday",
-        "statement": "You recalled laughing at a recognizable everyday moment.",
-        "scope": "something that made you laugh recently",
+        "attributeKey": "play.session.preference",
+        "value": "company",
+        "statement": "You said an hour of play feels well spent when it lets you join friends.",
+        "scope": "an hour of free play",
         "kind": "preference",
-        "strength": "direct"
+        "strength": "direct",
+        "criterion": {
+          "label": "Playing with friends",
+          "decisionDomains": [
+            "play",
+            "relationships"
+          ]
+        }
       },
       {
         "optionId": "e",
-        "attributeKey": "play.recent_humor",
-        "value": "inside_joke",
-        "statement": "You recalled an inside joke that depended on shared context.",
-        "scope": "something that made you laugh recently",
+        "attributeKey": "play.session.preference",
+        "value": "novelty",
+        "statement": "You said an hour of play feels well spent when it is something new to try.",
+        "scope": "an hour of free play",
         "kind": "preference",
-        "strength": "direct"
+        "strength": "direct",
+        "criterion": {
+          "label": "Something new to try",
+          "decisionDomains": [
+            "play",
+            "hobbies"
+          ]
+        }
       }
     ]
   },

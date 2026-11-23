@@ -1,12 +1,12 @@
 import {describe,it} from 'node:test';
 import assert from 'node:assert/strict';
 import {DiscoveryApi,DiscoveryApiError,DISCOVERY_MOODS,type DiscoveryProfile,type SaveAnswersInput,type NextQuestionInput} from '../src/discovery-api';
-import {previewQuestions} from '../src/preview';
+import {onboardingPool} from '../src/preview';
 
 const origin='https://nudge.example';
 const requestId='13c122aa-9e25-4cc3-aa17-2c843ea52acb';
 const answerId='034f01fc-6dc3-4f7d-945b-444276b724e2';
-const q=previewQuestions[0];
+const q=onboardingPool[0];
 const answer={questionId:q.id,questionVersion:q.version,response:{kind:'choice' as const,optionId:q.choices![0].id}};
 const saved={saved:true,generation:4,answerIds:[answerId]};
 function emptyProfile():DiscoveryProfile{return {

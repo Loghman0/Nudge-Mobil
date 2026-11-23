@@ -6,7 +6,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $mobileRoot=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$webRoot=(Resolve-Path -LiteralPath (Join-Path $mobileRoot '..')).Path
+$webRoot=(Resolve-Path -LiteralPath (Join-Path $mobileRoot '../Web')).Path
 $cacheRoot=Join-Path $webRoot '.local'
 $bundledNode=Join-Path $webRoot '.playwright-runtime/node-v24.19.0-win-x64/node.exe'
 $buildNode=if(Test-Path -LiteralPath $bundledNode){$bundledNode}else{(Get-Command node -ErrorAction Stop).Source}

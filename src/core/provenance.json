@@ -4,7 +4,7 @@
     {
       "source": "src/lib/discovery/types.ts",
       "target": "src/core/types.ts",
-      "sha256": "0279dfa3b3bb30264343728be2924d773e74def6b7fff70f66013ea75ad10048"
+      "sha256": "3de554c78bce9de3951445702cb6bce8f82b1a3a037305a77d537c5c8056f184"
     },
     {
       "source": "src/lib/discovery/mood.ts",
@@ -19,7 +19,7 @@
     {
       "source": "src/lib/discovery/taxonomy.ts",
       "target": "src/core/taxonomy.ts",
-      "sha256": "913604eb9b653e2802af9471374a3af53b0d533cbc359507a9d7395279464038"
+      "sha256": "d31150df26b914f1f1b9d89d3a7b4833255ba0ff873d254e86523fd90aee4177"
     },
     {
       "source": "src/lib/discovery/validation.ts",
@@ -44,7 +44,12 @@
     {
       "source": "data/discovery-preview.json",
       "target": "src/core/questions.json",
-      "sha256": "88a1f16e22b86dbf18b23097a15c07bdf569e8c28190ac928ad01b197b32acea"
+      "sha256": "ccfe018830f6f9df810b07798bc749801b3ee9c8b0feaa659bd0e8c9733c8070"
+    },
+    {
+      "source": "data/discovery-onboarding.json",
+      "target": "src/core/onboarding.json",
+      "sha256": "84591a4398882f9185ab77b8ebf778558bdd42b85980cd392f823ed5fb1b8224"
     }
   ]
 }

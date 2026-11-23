@@ -3,7 +3,7 @@ import {AccessibilityInfo,BackHandler,TextInput,View} from 'react-native';
 import {useEffect} from 'react';
 import {randomUUID} from 'expo-crypto';
 import type {Theme} from '../theme';
-import {Action,Card,Copy,ui} from './native-ui';
+import {Action,Card,Copy,StatusBanner,ui} from './native-ui';
 import {parseCriteria,criteriaForOptions,type ComparisonCriterion,type CreateDecisionInput,type DecisionSuggestion,type DecisionApi} from '../decision-api';
 import {decisionInput,detachDraftSetting,patchDecisionDraft,type DecisionDraft} from '../decision-draft';
 import {SETTING_CATEGORIES} from '../settings-api';
@@ -13,10 +13,10 @@ import {MoodChoices} from './MoodChoices';
 export {decisionInput,emptyDecisionDraft,type DecisionDraft} from '../decision-draft';
 const FormDisabled=createContext(false);
 export function DecisionField({label,value,onChange,theme,maxLength=100,multiline=false,numeric=false,placeholder,disabled=false,compact=false}:{label:string;value:string;onChange:(value:string)=>void;theme:Theme;maxLength?:number;multiline?:boolean;numeric?:boolean;placeholder?:string;disabled?:boolean;compact?:boolean}){
- const locked=useContext(FormDisabled)||disabled;
- return <View style={ui.smallStack}>{!compact&&<Copy theme={theme}>{label}</Copy>}<TextInput accessibilityLabel={label} editable={!locked} value={value} onChangeText={onChange} maxLength={maxLength} multiline={multiline}
-  keyboardType={numeric?'numbers-and-punctuation':'default'} autoCapitalize={numeric?'none':'sentences'} placeholder={placeholder??(compact?label:undefined)} placeholderTextColor={theme.muted}
-  style={[ui.input,{color:theme.text,backgroundColor:theme.card,borderColor:theme.controlLine}]}/></View>;
+ const locked=useContext(FormDisabled)||disabled,[focused,setFocused]=useState(false);
+ return <View style={ui.smallStack}><Copy theme={theme} kind={compact?'caption':'body'}>{label}</Copy><TextInput accessibilityLabel={label} editable={!locked} value={value} onChangeText={onChange} maxLength={maxLength} multiline={multiline}
+  keyboardType={numeric?'numbers-and-punctuation':'default'} autoCapitalize={numeric?'none':'sentences'} placeholder={placeholder} placeholderTextColor={theme.muted} selectionColor={theme.accent} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
+  style={[ui.input,{color:theme.text,backgroundColor:theme.card,borderColor:focused?theme.accent:theme.controlLine}]}/></View>;
 }
 function freshCriterion(label=''):ComparisonCriterion{return {id:randomUUID(),label,unit:'points',weight:3,direction:'higher',low:0,high:10,values:{}};}
 export function DecisionForm({theme,api,draft,onChange,onCreate,disabled,error,onStageChange,step,onStepChange,sessionMood=null,onMoodChange,savedPriorities}:{theme:Theme;api:DecisionApi;draft:DecisionDraft;onChange:(draft:DecisionDraft)=>void;onCreate:(input:CreateDecisionInput)=>void;disabled:boolean;error:string;onStageChange?:()=>void;step:0|1|2|3;onStepChange:(step:0|1|2|3)=>void;sessionMood?:DiscoveryMood|null;onMoodChange?:(mood:DiscoveryMood|null)=>void;savedPriorities?:ReactNode}){
@@ -34,7 +34,8 @@ export function DecisionForm({theme,api,draft,onChange,onCreate,disabled,error,o
  const quickPriority=draft.basis==='criteria'&&!showFullPriorities&&draft.criteria.length<=1&&(!firstPriority||
   (firstPriority.unit==='points'&&firstPriority.low===0&&firstPriority.high===10&&firstPriority.direction==='higher'));
  async function loadSuggestions(){setSuggesting(true);setLocalError('');try{setSuggestions(await api.suggestions(draft.domain,draft.category));}catch(reason){setLocalError(reason instanceof Error?reason.message:'Could not load suggestions. You can add your own criteria.');}finally{setSuggesting(false);}}
- return <FormDisabled.Provider value={disabled}><View style={ui.smallStack}>
+ return <FormDisabled.Provider value={disabled}><View style={ui.stack}>
+  <View accessibilityRole="tablist" style={ui.row}>{([{value:0,label:'Options'},{value:2,label:'Priorities'},{value:3,label:'Review'}] as const).map(stage=><Action key={stage.value} label={stage.label} role="tab" theme={theme} selected={stage.value===0?step<=1:step===stage.value} disabled={disabled} onPress={()=>{onStepChange(stage.value);setLocalError('');onStageChange?.();}}/>)}</View>
   {(step===0||step===1)&&<>
    <Copy theme={theme} kind="hero">What are you choosing?</Copy>
    {draft.options.map((label,index)=><View key={index} style={ui.smallStack}><DecisionField compact label={`Option ${index+1}`} value={label} onChange={value=>patch({options:draft.options.map((v,i)=>i===index?value:v)})} theme={theme} maxLength={80}/>{index>1&&<Action label={`Remove option ${index+1}`} theme={theme} disabled={disabled} onPress={()=>patch({options:draft.options.filter((_,i)=>i!==index)})}/>}</View>)}
@@ -103,7 +104,7 @@ export function DecisionForm({theme,api,draft,onChange,onCreate,disabled,error,o
    {draft.basis==='criteria'&&draft.criteria.map(c=><Card key={c.id} theme={theme}><Copy theme={theme} kind="title">{c.label}</Copy><Copy theme={theme} kind="muted">{c.low}–{c.high} {c.unit} · {c.direction} is better · Importance {c.weight}/5</Copy>{labels.map(label=><Copy key={label} theme={theme}>{label}: {c.values[label]?.value==null?'Unknown':c.values[label].value}{c.unit?' '+c.unit:''}</Copy>)}</Card>)}
    <DecisionField label="What do you expect to happen? (optional)" value={draft.expectedOutcome} onChange={expectedOutcome=>patch({expectedOutcome})} theme={theme} maxLength={300} multiline/>
   </>}
-  {!!(localError||error)&&<Copy theme={theme} live>{localError||error}</Copy>}
+  {!!(localError||error)&&<StatusBanner theme={theme} tone="danger">{localError||error}</StatusBanner>}
   <Action label="Compare these options" theme={theme} primary disabled={disabled} onPress={()=>{try{onCreate(decisionInput(draft,randomUUID()));}catch(reason){setLocalError(reason instanceof Error?reason.message:'Review this decision first.');}}}/>
   {(step===0||step===1)&&<Action label={draft.basis==='criteria'?"Edit priorities & ratings":"Choose one priority"} theme={theme} disabled={disabled} onPress={()=>{setShowFullPriorities(false);patch({basis:'criteria'});onStepChange(2);onStageChange?.();}}/>}
   {step>=2&&<Action label="Back to options" theme={theme} disabled={disabled} onPress={back}/>}

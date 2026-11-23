@@ -7,6 +7,7 @@ import * as WebBrowser from 'expo-web-browser';
 import {secureStorage} from './secure-storage';
 import {publicConfig} from './public-config';
 import {googleAuthorizeUrl,NATIVE_CALLBACK,parsePendingAuth,readAuthCallback} from './auth-protocol';
+import {authProviderOf,friendlyAuthError} from './auth-form';
 import {consumeDeviceTestSession} from './testing/device-session';
 const STORAGE_KEY='nudge.auth.session.v1',PENDING_KEY='nudge.auth.pending.v1',VERIFIER_KEY=STORAGE_KEY+'-code-verifier';
 const boundedFetch:typeof fetch=async(input,init)=>{
@@ -89,6 +90,38 @@ export function useNativeAuth(){
   }catch{setError('Could not clear secure device storage. Unlock your device and try signing out again.');throw new Error('Signout requires another try.');}
   finally{signingOut.current=false;setBusy(false);}
  }
+ async function signInWithPassword(email:string,password:string){
+  if(opening.current||exchanging.current||signingOut.current)throw new Error('Sign-in is already in progress. Try again in a moment.');
+  setBusy(true);setError('');
+  try{
+   const {error:failure}=await client.auth.signInWithPassword({email,password});
+   if(failure)throw failure;
+  }catch(e){throw new Error(friendlyAuthError(e,'signin'));}
+  finally{setBusy(false);}
+ }
+ async function signUpWithPassword(email:string,password:string){
+  if(opening.current||exchanging.current||signingOut.current)throw new Error('Sign-in is already in progress. Try again in a moment.');
+  setBusy(true);setError('');
+  try{
+   const {data,error:failure}=await client.auth.signUp({email,password,options:{data:{full_name:''},emailRedirectTo:`${publicConfig.apiOrigin}/auth/callback?next=${encodeURIComponent('/login')}`}});
+   if(failure)throw failure;
+   return {needsConfirmation:!data.session};
+  }catch(e){throw new Error(friendlyAuthError(e,'signup'));}
+  finally{setBusy(false);}
+ }
+ async function reauthenticateWithPassword(password:string){
+  if(opening.current||exchanging.current||signingOut.current)throw new Error('Sign-in is already in progress. Try again in a moment.');
+  const {data}=await client.auth.getSession();
+  const email=data.session?.user.email;
+  if(!email)throw new Error('Sign in again to continue.');
+  setBusy(true);setError('');
+  try{
+   const {error:failure}=await client.auth.signInWithPassword({email,password});
+   if(failure)throw failure;
+  }catch(e){throw new Error(friendlyAuthError(e,'signin'));}
+  finally{setBusy(false);}
+ }
  async function accessToken(expectedUserId?:string){const {data,error:failure}=await client.auth.getSession();if(failure)throw new Error('Sign in again to continue.');if(expectedUserId&&data.session?.user.id!==expectedUserId)return null;return data.session?.access_token??null;}
-  return {session,ready,busy,error,signIn,signOut,accessToken,isCurrentUser:(id:string)=>sessionUser.current===id};
+  const provider=authProviderOf(session?.user);
+  return {session,ready,busy,error,provider,signIn,signInWithPassword,signUpWithPassword,reauthenticateWithPassword,signOut,accessToken,isCurrentUser:(id:string)=>sessionUser.current===id};
 }

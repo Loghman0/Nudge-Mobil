@@ -4,7 +4,7 @@ import type {Theme} from './theme';
 import {layout} from './theme';
 import {secureStorage} from './secure-storage';
 import {DecisionApi,DecisionApiError,assessCriteria,parseCriteria,type CreateDecisionInput,type DecisionRecord,type JournalPage,type DecisionStatus,type ReflectionInput,type JournalInput} from './decision-api';
-import {Action,ActionMenu,Card,Copy,LoadingCard,ui} from './components/native-ui';
+import {Action,ActionMenu,Card,Choice,Copy,LoadingCard,NavigationRow,StatusBanner,ui} from './components/native-ui';
 import {DecisionField,DecisionForm,emptyDecisionDraft,type DecisionDraft} from './components/DecisionForm';
 import {applyDraftSetting,DecisionDraftRepository,type PendingDecisionCreate} from './decision-draft';
 import {SettingsApi,SETTING_CATEGORIES,matchingSavedPriorities,type SavedSetting,type SettingCategory} from './settings-api';
@@ -66,8 +66,8 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
   try{const value=await api.get(id);if(alive.current&&generation===epoch.current){setRecord(value);setNeedsReload(false);setRetry(null);setChoice(null);setShowExtra(false);setExtra('');}}
   catch(reason){report(reason);}finally{if(alive.current&&generation===epoch.current)setLoading(false);}
  }
- async function loadJournal(offset=0,criteria=appliedJournal.current){
-  const generation=++epoch.current;setLoading(true);setError('');if(offset===0)setPage(null);
+ async function loadJournal(offset=0,criteria=appliedJournal.current,keepPage=false){
+  const generation=++epoch.current;setLoading(true);setError('');if(offset===0&&!keepPage)setPage(null);
   try{const value=await api.list({...criteria,offset});if(alive.current&&generation===epoch.current){setPage(value);setNeedsReload(false);}}
   catch(reason){report(reason);}finally{if(alive.current&&generation===epoch.current)setLoading(false);}
  }
@@ -140,20 +140,20 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
  async function refreshComparison(){if(!record)return;const id=record.id,revision=record.comparison_revision,extraLabel=showExtra?extra.trim():undefined;await perform({run:()=>api.refresh(id,revision,extraLabel),done:async()=>{const result=await api.get(id);if(alive.current){setRecord(result);setShowExtra(false);setExtra('');}},retrySafe:false,label:'Comparison refreshed.'});}
  const savedPriorities=!!draft.domain.trim()&&!draft.goal.trim()&&!draft.appliedSetting&&<SavedPriorities api={settingsApi} domain={draft.domain} category={draft.category} theme={theme} disabled={disabled} onApply={applySavedPriority}/>;
  const header=<View style={ui.stack}>
-  <View style={ui.row}><View style={{flex:1,justifyContent:'center'}}><Copy theme={theme} kind="title">{surface==='journal'?'Journal':surface==='detail'?'Decision':'Decide'}</Copy></View>{surface==='create'&&<Action label="Saved settings" theme={theme} disabled={busy||!deviceReady||!!pending} onPress={()=>setSurface('settings')}/>}</View>
+  <View style={ui.row}><View style={{flex:1,justifyContent:'center'}}><Copy theme={theme} kind={surface==='journal'?'hero':'title'}>{surface==='journal'?'Your journal':surface==='detail'?'Decision':'Decide'}</Copy></View>{surface==='create'&&<Action label="Saved settings" theme={theme} disabled={busy||!deviceReady||!!pending} onPress={()=>setSurface('settings')}/>}</View>
   {busy&&surface!=='create'&&<Copy theme={theme} live>Saving changes…</Copy>}
-  {!!notice&&<Copy theme={theme} live>{notice}</Copy>}
+  {!!notice&&<StatusBanner theme={theme}>{notice}</StatusBanner>}
   {!!draftError&&surface==='create'&&!pending&&<Card theme={theme}><Copy theme={theme} live>{draftError}</Copy><Action label="Retry keeping this device draft" theme={theme} disabled={busy||!deviceReady} onPress={()=>keepWorkingDraft(draftRef.current,stepRef.current)}/></Card>}
-  {!!error&&<Card theme={theme}><Copy theme={theme} live>{error}</Copy>{retry&&<Action label="Retry the same change" theme={theme} primary disabled={busy||loading} onPress={()=>void perform(retry)}/>}<Action label="Reload saved details" theme={theme} disabled={busy||loading} onPress={()=>void reload()}/></Card>}
+  {!!error&&<Card theme={theme}><StatusBanner theme={theme} tone="danger">{error}</StatusBanner>{retry&&<Action label="Retry the same change" theme={theme} primary disabled={busy||loading} onPress={()=>void perform(retry)}/>}<Action label="Reload saved details" theme={theme} disabled={busy||loading} onPress={()=>void reload()}/></Card>}
   {needsReload&&!error&&<Action label="Refresh saved details" theme={theme} disabled={busy||loading} onPress={()=>void reload()}/>}
-  {(loading||!deviceReady)&&<LoadingCard theme={theme} label="Loading your decision…"/>}
+  {((loading&&!(surface==='journal'&&page))||!deviceReady)&&<LoadingCard theme={theme} label="Loading your decision…"/>}
  </View>;
  if(surface==='settings')return <SettingsTools theme={theme} api={settingsApi} onApply={applySetting} onBack={()=>setSurface('create')} backLabel="Back to comparison"/>;
  return <View style={{flex:1}}>
-  {surface==='journal'?<FlatList data={page?.decisions??[]} keyExtractor={item=>item.id} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:layout.space.lg,gap:layout.space.md,maxWidth:layout.maxWidth,width:'100%',alignSelf:'center'}}
-   ListHeaderComponent={<View style={ui.stack}>{header}<Copy theme={theme} kind="hero">Your journal</Copy><DecisionField label="Search decisions" value={query} onChange={setQuery} theme={theme} maxLength={120}/><Action label="Search journal" theme={theme} disabled={busy||loading} onPress={()=>applyJournal({status:filter,category})}/><Action label="Filter journal" theme={theme} disabled={busy||loading} selected={!!filter||!!category} onPress={()=>setFilters(true)}/>{!!(filter||category)&&<Copy theme={theme} kind="muted">{[filter?journalStatusLabel[filter]:null,category?categoryLabel(category):null].filter(Boolean).join(' · ')}</Copy>}</View>}
+  {surface==='journal'?<FlatList data={page?.decisions??[]} keyExtractor={item=>item.id} refreshing={loading} onRefresh={()=>{if(!busy&&!loading)void loadJournal(0,appliedJournal.current,true);}} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:layout.space.lg,gap:layout.space.md,maxWidth:layout.maxWidth,width:'100%',alignSelf:'center'}}
+   ListHeaderComponent={<View style={ui.stack}>{header}<DecisionField label="Search decisions" value={query} onChange={setQuery} theme={theme} maxLength={120}/><Action label="Search journal" theme={theme} disabled={busy||loading} onPress={()=>applyJournal({status:filter,category})}/><Action label="Filter journal" theme={theme} disabled={busy||loading} selected={!!filter||!!category} onPress={()=>setFilters(true)}/>{!!(filter||category)&&<Copy theme={theme} kind="muted">{[filter?journalStatusLabel[filter]:null,category?categoryLabel(category):null].filter(Boolean).join(' · ')}</Copy>}</View>}
    ListEmptyComponent={!loading&&!error?<Card theme={theme}><Copy theme={theme}>{appliedJournal.current.query||filter||category?'No matches. Change the search or filters.':'Your journal is empty.'}</Copy><Action label="Start a comparison" theme={theme} primary onPress={()=>setSurface('create')}/></Card>:undefined}
-   renderItem={({item})=><Card theme={theme}><Copy theme={theme} kind="title">{item.question}</Copy><Copy theme={theme} kind="muted">{new Date(item.created_at).toLocaleDateString()} · {{open:'Still deciding',decided:'Choice made',reflected:'Reflected on',abandoned:'Set aside'}[item.status]}</Copy><Action label="Open decision" theme={theme} hint={item.question} disabled={busy||loading} onPress={()=>openRecord(item.id)}/></Card>}
+   renderItem={({item})=><NavigationRow label={item.question} theme={theme} disabled={busy||loading} onPress={()=>openRecord(item.id)}><Copy theme={theme} kind="caption">{new Date(item.created_at).toLocaleDateString()} · {{open:'Still deciding',decided:'Choice made',reflected:'Reflected on',abandoned:'Set aside'}[item.status]}</Copy></NavigationRow>}
    ListFooterComponent={page?<View style={ui.stack}><Copy theme={theme} kind="muted">{page.pagination.total} saved {page.pagination.total===1?'decision':'decisions'}</Copy><View style={ui.row}><Action label="Previous decisions" theme={theme} disabled={loading||page.pagination.offset===0} onPress={()=>void loadJournal(Math.max(0,page.pagination.offset-page.pagination.limit))}/><Action label="More decisions" theme={theme} disabled={loading||page.pagination.nextOffset===null} onPress={()=>void loadJournal(page.pagination.nextOffset!)}/></View></View>:undefined}/>
   :<ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:layout.space.lg,gap:layout.space.md,maxWidth:layout.maxWidth,width:'100%',alignSelf:'center'}}>
    {header}
@@ -163,7 +163,7 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
     <Copy theme={theme} kind="muted">{record.context.domain??record.category}{record.context.goal?' · '+record.context.goal:''}</Copy>
     {record.status==='abandoned'&&<Copy theme={theme}>Set aside in your journal.</Copy>}
     <DecisionEvidence theme={theme} record={record} disabled={disabled||!!pending} onRefresh={()=>void refreshComparison()} onCopy={()=>copyRecord()} onPrioritize={()=>copyRecord(true)}/>
-    {record.decision_options.map(option=><View key={option.id} style={ui.smallStack}>{record.status==='open'?<Action label={`Choose ${option.label}`} theme={theme} disabled={disabled} onPress={()=>setChoice(option.id)}/>:<><Copy theme={theme} kind="title">{option.label}</Copy>{record.selected_option_id===option.id&&<Copy theme={theme}>Your saved choice</Copy>}</>}{!!record.context.optionDetails?.[option.label]&&<Copy theme={theme} kind="muted">{record.context.optionDetails[option.label]}</Copy>}</View>)}
+    {record.decision_options.map(option=><View key={option.id} style={ui.smallStack}>{record.status==='open'?<Choice label={`Choose ${option.label}`} theme={theme} selected={choice===option.id} disabled={disabled} onPress={()=>setChoice(option.id)}/>:<><Copy theme={theme} kind="title">{option.label}</Copy>{record.selected_option_id===option.id&&<Copy theme={theme}>Your saved choice</Copy>}</>}{!!record.context.optionDetails?.[option.label]&&<Copy theme={theme} kind="muted">{record.context.optionDetails[option.label]}</Copy>}</View>)}
     {choice&&<Card theme={theme}><Copy theme={theme}>Save {record.decision_options.find(o=>o.id===choice)?.label} as your choice?</Copy><Action label="Save my choice" theme={theme} primary disabled={disabled} onPress={()=>void choose()}/><Action label="Keep deciding" theme={theme} disabled={disabled} onPress={()=>setChoice(null)}/></Card>}
     {(record.status==='decided'||record.status==='reflected')&&!!record.context.domain&&SETTING_CATEGORIES.some(category=>category===record.category)&&
      (showPriority?<Card theme={theme}>

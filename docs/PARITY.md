@@ -1,6 +1,51 @@
-# Web-to-native parity map — 9 November 2026
+# Web-to-native parity map - current 0.9.6, verified 17 November 2026
 
-This is the current **0.8.1 source checkpoint**: journal/settings and account parity, optional moods/priorities, reviewed note intake, monthly recap and Android push are implemented. Earlier map entries retain their narrower evidence; exact current APK/AAB hashes and real Redmi/emulator checks belong in VERIFICATION.md. Nudge is an independent React Native + Expo Android app with embedded code/assets and shared Supabase accounts/backend. It requires neither Expo Go nor Metro to run and has not been published to Google Play. Keep the Nudge name, shared mark and blue identity.
+## Current checkpoint
+
+0.9.6/code16 adds the owner's requested on-device daily reminders. TypeScript, ten core hashes and 105 native tests pass. The versioned APK passes signature, ZIP/ELF and private-value checks; an exact-hash API 36 upgrade preserved plan/consent and showed the opening mark, and a fresh AVD verified first-launch Allow, no repeat prompt, Google-only completion, a different per-install plan and zero signed-out alarms. The dated record is [VERIFICATION-0.9.6-2026-11-17.md](VERIFICATION-0.9.6-2026-11-17.md). Signed-in reminder firing/routing and reboot persistence are not device-verified; no new live-account or Redmi checks were performed.
+
+| Current capability/change | Evidence boundary |
+| --- | --- |
+| On-device daily question reminders | Random daytime (default, 09:00–20:00 re-rolled daily), fixed HH:MM or off in the Phone notifications sheet; SecureStore-persisted; signed-in only; 14-day one-shot local alarm horizon; unit tests cover planning/DST; signed-out emulators schedule zero alarms. Signed-in firing, tap routing and reboot persistence await the owner's device pass |
+| Reminder tap routing | `kind: 'daily_reminder'` opens Today and reserves the daily question in source; not exercised on a signed-in device |
+| Server daily retirement | One epoch bump via existing registration invalidates 00021's old claim condition; one-time SecureStore marker; reasoned from migrations 00020/00021, not exercised against the live backend this checkpoint |
+| Check-ins and quiet hours | Unchanged server/FCM delivery and quiet-hours sheet; physical delivery acceptance remains open from earlier checkpoints |
+
+0.9.5 flow fixes remain in place with unchanged boundaries:
+
+| Current capability/change | Evidence boundary |
+| --- | --- |
+| Launch screen | The template image is removed from the native launch window; the final API 36 cold-launch capture shows Nudge's own opening mark, with no template grid. Redmi verification remains open |
+| Six questions, one per installation | Each device keeps its own six from a pool of twelve published preview questions, in its own order with its own option order; tests cover seeded variation and persistence |
+| Last onboarding screen | The API 36 emulator shows a short completion message and only **Continue with Google** after six explicit Skip taps |
+| Signing in | The permanent saving/reload card is removed in source; failed saves retain explicit recovery. Real Google sign-in and first-save behavior remain unverified on this APK |
+| Daily answer | The initial-question effect is guarded against an already-answered question; authenticated device behavior remains open |
+| Notification permission | Exact final APK: fresh-install Allow grants permission; upgrade Deny stays denied across relaunches. No anonymous token registration. Actual delivery remains open |
+| On-device random/fixed daily reminders | Implemented in 0.9.6 (row above); 0.9.5 and earlier used server/FCM delivery only |
+
+
+
+0.9.4/code14 uses the standalone preview APK SHA-256 `fd814d5464aeb392ad665f09e25095323af7f0a5810b7d051080ce8b675ceb99`. TypeScript, nine core hashes and 95 native tests pass in a fresh run. Exact-hash API 36 emulator preview checks and static APK checks are recorded in [VERIFICATION-0.9.4-2026-11-16.md](VERIFICATION-0.9.4-2026-11-16.md); they do not establish signed-in/physical/Google/push acceptance.
+
+| Current capability/change | Evidence boundary |
+| --- | --- |
+| Six curious anonymous questions; save/advance, Back and Skip | Exact 0.9.4 emulator pass; Google control absent until completion |
+| Evidence-linked local reflections and correction | Exact 0.9.4 preview source correction replaces outdated reflection; corrected draft restores offline |
+| Signed-in source-answer correction | ProfilePanel exposes **Correct this answer** and existing guarded transport; authenticated 0.9.4 UI/revision/conflict acceptance remains open |
+| Single-priority comparison | Compact 0–10 ratings with unknowns preserved; **More comparison options** reveals advanced controls; exact signed-in 0.9.4 UI still unverified |
+| Manual mood / upper-right navigation / recent answers | Current source follows the 0.9 brief; no bottom tabs or automatic mood popup; physical/signed-in acceptance remains open |
+| Retired native controls | Native export, quiet-hours controls and timezone editor remain removed; historical rows below do not reinstate them |
+| Daily-question notification | Reservation/sender/scheduler are historically implemented; full-prompt receipt, exact tap routing and lifecycle on the physical 0.9.4 binary remain open |
+| Written depends note | Gated by capability and user setting; documented production writing is disabled, with no new hosted configuration check |
+| Large text | Bounded 200% completed-preview rendering and scrolling pass; TalkBack/all-screen coverage is not claimed |
+
+Play publication is deferred. Public AI availability and Google branding approval were not reverified. No live accounts, migrations or deployment were changed during this checkpoint.
+
+## Historical parity map — 9 November 2026
+
+The following is retained historical evidence, not the current UI specification. Read it with the 0.9.4 changes above and its own version-bound verification.
+
+This is the historical **0.8.1 source checkpoint**: journal/settings and account parity, optional moods/priorities, reviewed note intake, monthly recap and Android push are implemented. Earlier map entries retain their narrower evidence; exact current APK/AAB hashes and real Redmi/emulator checks belong in VERIFICATION.md. Nudge is an independent React Native + Expo Android app with embedded code/assets and shared Supabase accounts/backend. It requires neither Expo Go nor Metro to run and has not been published to Google Play. Keep the Nudge name, shared mark and blue identity.
 
 The owner's latest direction governs the UI: a signed-out person begins with six short questions, not an entry/sign-in screen; food and humor come first. Tapping an option, neutral response or Skip saves locally and advances. Back revisits an answer. Sign-in appears only after all six responses. Today uses the same direct tap-to-save rhythm; ranking and writing retain an explicit Save because they require multiple edits. The app is **light-only**. Five native destinations remain: **Today, You, Decide, Tools, Account**. Secondary actions belong in compact menus or their relevant detail screen, not a wall of introductory text or plain blue links.
 
@@ -26,7 +71,7 @@ The checkpoint records **77 native tests**, native TypeScript and **nine shared-
 | Back, Skip and neutral responses | Keep | Preview choices persist/advance on tap; Back revisits/corrects. Account session Back edits the existing answer rather than appending one. Original installed correction proof records unchanged answer count plus advanced revision/privacy generation. The API 36 emulator release-APK retry report separately proves tap-save/advance, Back reopen, visible offline correction failure and successful exact retry closing the editor/advancing. Hardware Back closes a revisited editor; Today root retains normal Android exit. Final artifact/nested-screen results remain in VERIFICATION. |
 | Device draft and authenticated claim | Adapt | Keystore-backed encrypted device draft, current 24-hour expiry rule, restoration to first unanswered preview question, explicit account review/save or discard. Claim pins account, request ID, body and privacy generation before transport; sign-in alone never saves it. Hosted claim/privacy behavior is covered by earlier discovery checks; native interruption/account-switch cases require explicit device evidence. |
 | Google signup/sign-in and existing accounts | Replace | System browser, SHA-256 PKCE, encrypted verifier/session, strict native callback and account-bound bearer clients. Signup and fresh Google reauthentication share a native button with the official G asset, a stable accessible label and busy state. The owner-approved callback is `com.projectnudge.app://auth/callback`. Same Supabase project/accounts; private server credentials are excluded from the APK. Installed authenticated API screens do **not** prove a real Google browser-return journey; Google return, cancellation, process death, refresh and revocation remain separate acceptance tests. |
-| Email signup/login/recovery | Defer | Google-first demo is the owner's chosen scope. Native email/recovery UI and public SMTP delivery are not claimed complete. Do not advertise email signup as available until sender configuration and inbox delivery are verified. |
+| Email signup/login/recovery | Adapt | 0.9.8 adds a reusable native email/password form beside Google on the completion surface, using the real Supabase client: sign-in, sign-up with a confirmation-required state, inline validation, secure Show/Hide toggle and friendly provider-error mapping (invalid sign-in device-verified on the isolated emulator, no account created). 0.9.9 adds provider-aware reauthentication: email/password accounts confirm their password in-app when a privacy step requires re-login, while Google accounts keep the Google reconnect button (109 native tests; provider detection unit-tested). Public signup delivery remains gated by server SMTP configuration and is deferred by the owner (no domain/mailbox yet); the web `NEXT_PUBLIC_EMAIL_SIGNUP_ENABLED=false` flag gates only the website form. Do not advertise public email signup as available until sender configuration and inbox delivery are verified — see [HANDOFF-EMAIL-SIGNUP-SMTP.md](HANDOFF-EMAIL-SIGNUP-SMTP.md). Native confirmation deep-link return and password reset are not yet implemented. |
 | Today daily/additional questions and topic/pace | Adapt | Implemented with server reservation, choice/scale/neutral autosave, explicit ranking/text save, fatigue counters, pause/continue and Topic & pace sheet. Changing topic does not submit the current answer. Capability and user settings still gate optional/written formats. Installed Today/Back checks exist; all formats, exhaustion and topic cancellation need their own device checks. |
 | About you / visible tab `You` | Adapt | One reflection per page, supporting answers, feedback, paginated answer review, edit, exclusion/reinclusion, delete confirmation and question preferences. Suppressed answers cannot be edited or reintroduced. Generation/revision/request IDs are pinned; conflicts reload, uncertain mutations retain exact intent, and saved-but-refresh-failed blocks dependent writes. Installed correction is verified; full correction/exclusion/delete/accessibility matrix is not implied. |
 | Decide: context, meanings and comparison | Adapt | Implemented as native steps: two–eight options, setting/goal/meanings, history or criteria, reviewed sources/unknown values and a confirmed comparison. Optional AI cannot guess private terms or verify facts. Hosted creation/replay/isolation passes. Android Mining/Trees comparison creation/read returned insufficient evidence; this proves that exercised path, not universal factual accuracy. |

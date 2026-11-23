@@ -95,9 +95,6 @@ export class MoreApi{
  recap(){return this.call('outcomes/recap','POST',{confirmed:true},recap,true);}
  pushStatus(installationId:string){if(!pushUuid(installationId))throw invalid();return this.call('push/status','POST',{installationId},(v):v is PushState=>record(v)&&typeof v.configured==='boolean'&&(v.device===null||record(v.device)&&typeof v.device.enabled==='boolean'&&timestamp(v.device.expires_at)&&validPushPreferences({timeZone:v.device.time_zone,quietStart:v.device.quiet_start,quietEnd:v.device.quiet_end})),true,10000);}
  pushDevice(intent:PushIntent){if(!validPushIntent(intent))throw invalid();return this.call('push/device','POST',intent,(v):v is PushReceipt=>record(v)&&v.saved===true&&typeof v.enabled==='boolean'&&v.epoch===intent.epoch,false,10000);}
- enableDailyQuestions(device:{installationId:string;secret:string;epoch:number}){
-  return this.call('push/daily','POST',{installationId:device.installationId,secret:device.secret,epoch:device.epoch},(v):v is {saved:boolean}=>record(v)&&typeof v.saved==='boolean',false,10000);
- }
  timeline(){return this.call('timeline','GET',undefined,timeline);}
  private id(id:string){if(!uuid(id))throw invalid();}private generation(n:number){if(!integer(n))throw invalid();}private page(q:string,n:number){if(q.length>80||!integer(n)||n>1000000)throw invalid();}
  private async call<T>(path:string,method:string,input:unknown,validate:(v:unknown)=>v is T,readOnlyPost=false,timeoutMs=20000):Promise<T>{

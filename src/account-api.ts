@@ -38,6 +38,7 @@ export class AccountApi{
  checkins(){return this.call('checkins','GET',undefined,checkins);}
  dismiss(id:string|'all'){if(id!=='all'&&!uuid(id))throw new AccountApiError(400,'invalid_request','This check-in is unavailable.');return this.call('checkins/'+id,'PATCH',{},saved);}
  deleteAccount(confirmation:'DELETE'){return this.call('delete','DELETE',{confirmation},(v):v is {deleted:true}=>record(v)&&v.deleted===true);}
+ recordExitReasons(reasons:string[],kind:'pause'|'delete'){return this.call('exit-reasons','POST',{reasons,kind},saved);}
  exportData(){return this.call('export','GET',undefined,(v):v is Record<string,unknown>=>record(v)&&v.export_version===6&&typeof v.exported_at==='string'&&record(v.account)&&uuid(v.account.id)&&record(v.profile)&&Array.isArray(v.decisions)&&record(v.discovery),60000);}
  private async call<T>(path:string,method:string,body:unknown,validate:(v:unknown)=>v is T,timeoutMs=20000):Promise<T>{
   const wire=body===undefined?undefined:JSON.stringify(body);if(wire&&wire.length>8192)throw new AccountApiError(413,'too_large','This change is too long.');

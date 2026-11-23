@@ -3,7 +3,9 @@ import {NoteReview} from './components/NoteReview';
 import {MonthlyRecap} from './components/MonthlyRecap';
 import {BackHandler,ScrollView,Share,StyleSheet,TextInput,View,type ScrollViewInstance} from 'react-native';
 import {MoreApi,MoreApiError,type BeliefPage,type CircleDetail,type CircleSummary,type EarlierState,type Evidence,type MemoryPage,type Outcomes,type DecisionActivity,type PreferenceTimeline} from './more-api';
-import {Action,Card,Copy,LoadingCard,ui} from './components/native-ui';
+import {Action,Card,Copy,LoadingCard,NavigationRow,StatusBanner,ui} from './components/native-ui';
+import {PhoneNotificationSettings} from './components/PhoneNotificationSettings';
+import {useNativePushControls} from './use-native-push';
 import {layout,type Theme} from './theme';
 type Page='recap'|'notes'|'home'|'circles'|'circle'|'earlier'|'beliefs'|'memories'|'outcomes'|'activity'|'timeline';
 type Editor={kind:'memory';id:string;content:string;type:string}|{kind:'belief';id:string;polarity:'like'|'dislike'|'neutral';note:string}|{kind:'forget';id:string}|{kind:'deleteMemory';id:string}|{kind:'deleteCircle'};
@@ -30,6 +32,7 @@ function ActivityView({activity,theme}:{activity:DecisionActivity;theme:Theme}){
  </View>;
 }
 export function MoreTools({theme,api,userId,onOpenDecision,onFoundation,onExit}:MoreToolsProps){
+ const push=useNativePushControls();
  const [showMore,setShowMore]=useState(false);
  const [page,setPage]=useState<Page>('home'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[blocked,setBlocked]=useState(false);
  const [circles,setCircles]=useState<CircleSummary[]>([]),[detail,setDetail]=useState<CircleDetail|null>(null),[earlier,setEarlier]=useState<EarlierState|null>(null),[beliefs,setBeliefs]=useState<BeliefPage|null>(null),[memories,setMemories]=useState<MemoryPage|null>(null),[outcomes,setOutcomes]=useState<Outcomes|null>(null);
@@ -78,12 +81,13 @@ export function MoreTools({theme,api,userId,onOpenDecision,onFoundation,onExit}:
  return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}><View style={styles.content}>
   {page!=='home'&&<Action label={page==='circle'?'All circles':page==='activity'||page==='recap'?'Back to outcome patterns':page==='timeline'?'Back to earlier preferences':'Back to tools'} theme={theme} disabled={busy} onPress={back}/>}
   <Copy theme={theme} kind="hero">{title}</Copy>
-  {!!notice&&<Card theme={theme}><Copy theme={theme} live>{notice}</Copy></Card>}
-  {!!error&&<Card theme={theme}><Copy theme={theme} live>{error}</Copy>{blocked&&<Copy theme={theme} kind="muted">The change may have saved. Reload and review the current data before trying it again.</Copy>}<Action label="Reload latest data" theme={theme} disabled={busy} onPress={()=>void reload()}/></Card>}
+  {!!notice&&<StatusBanner theme={theme}>{notice}</StatusBanner>}
+  {!!error&&<Card theme={theme}><StatusBanner theme={theme} tone="danger">{error}</StatusBanner>{blocked&&<Copy theme={theme} kind="muted">The change may have saved. Reload and review the current data before trying it again.</Copy>}<Action label="Reload latest data" theme={theme} disabled={busy} onPress={()=>void reload()}/></Card>}
   {!!error&&((page==='activity'&&!!outcomes?.activity)||(page==='timeline'&&!!timeline))&&<Copy theme={theme} kind="muted">Showing the last loaded timeline. Its as-of time is shown below.</Copy>}
   {busy&&page!=='notes'&&page!=='recap'&&<LoadingCard label="Loading…" theme={theme}/>}
   {page==='home'&&<View style={ui.stack}>
-   {([['memories','Memory library'],['outcomes','Outcome patterns'],['circles','Decision circles']] as const).map(([target,label])=><Action key={target} label={label} theme={theme} disabled={busy} onPress={()=>void open(target)}/>)}
+   <Card theme={theme}>{([['memories','Memory library','Review what you have saved'],['outcomes','Outcome patterns','Look back at how choices turned out'],['circles','Decision circles','Consider a choice with other people']] as const).map(([target,label,description])=><NavigationRow key={target} label={label} theme={theme} disabled={busy} onPress={()=>void open(target)}><Copy theme={theme} kind="caption">{description}</Copy></NavigationRow>)}
+   <NavigationRow label="Phone notifications" theme={theme} disabled={busy} onPress={()=>push?.openSettings()}><Copy theme={theme} kind="caption">Daily questions and check-ins on this phone</Copy></NavigationRow></Card>
    <Action label={showMore?'Fewer tools':'More tools'} theme={theme} onPress={()=>setShowMore(current=>!current)}/>
    {showMore&&<View style={ui.smallStack}>
     {([['notes','Add a note'],['earlier','Check an earlier preference'],['beliefs','Inspect earlier memory']] as const).map(([target,label])=><Action key={target} label={label} theme={theme} disabled={busy} onPress={()=>void open(target)}/>)}
@@ -108,8 +112,8 @@ export function MoreTools({theme,api,userId,onOpenDecision,onFoundation,onExit}:
    <Action label={showCircleControls?'Hide circle controls':'Circle controls'} theme={theme} disabled={disabled} onPress={()=>setShowCircleControls(!showCircleControls)}/>
    {showCircleControls&&<Card theme={theme}>{detail.circle.owner_id===userId?<>
     <Copy theme={theme}>Refreshing the invitation disables the old code.</Copy><Action label="Refresh invitation code" theme={theme} disabled={disabled} onPress={()=>void change(()=>api.manageCircle(circleId,'rotate'),'Invitation code refreshed.')}/>
-    <Action label="Delete circle" theme={theme} disabled={disabled} onPress={()=>{setEditor({kind:'deleteCircle'});setConfirmation('');}}/>
-    {editor?.kind==='deleteCircle'&&<><Copy theme={theme}>This removes the circle and shared votes for every member.</Copy><Field label="Type DELETE to confirm" value={confirmation} onChange={setConfirmation} maxLength={6} theme={theme} disabled={disabled}/><Action label="Delete this circle permanently" theme={theme} primary disabled={disabled||confirmation!=='DELETE'} onPress={()=>void change(()=>api.manageCircle(circleId,'delete',confirmation),'Circle deleted.','circles','')}/><Action label="Keep circle" theme={theme} disabled={disabled} onPress={()=>setEditor(null)}/></>}
+    <Action label="Delete circle" theme={theme} variant="danger" disabled={disabled} onPress={()=>{setEditor({kind:'deleteCircle'});setConfirmation('');}}/>
+    {editor?.kind==='deleteCircle'&&<><Copy theme={theme}>This removes the circle and shared votes for every member.</Copy><Field label="Type DELETE to confirm" value={confirmation} onChange={setConfirmation} maxLength={6} theme={theme} disabled={disabled}/><Action label="Delete this circle permanently" theme={theme} variant="danger" disabled={disabled||confirmation!=='DELETE'} onPress={()=>void change(()=>api.manageCircle(circleId,'delete',confirmation),'Circle deleted.','circles','')}/><Action label="Keep circle" theme={theme} disabled={disabled} onPress={()=>setEditor(null)}/></>}
    </>:<><Copy theme={theme}>Leave this circle? Your personal answer history stays in your account.</Copy><Action label="Leave circle" theme={theme} disabled={disabled} onPress={()=>void change(()=>api.manageCircle(circleId,'leave'),'You left the circle.','circles','')}/></>}</Card>}
    <Action label={showPoll?'Close new vote':'Start a vote'} theme={theme} disabled={disabled} onPress={()=>setShowPoll(!showPoll)}/>
    {showPoll&&<Card theme={theme}><Field label="Vote question" value={question} onChange={setQuestion} maxLength={200} theme={theme} disabled={disabled}/>
@@ -142,9 +146,9 @@ export function MoreTools({theme,api,userId,onOpenDecision,onFoundation,onExit}:
    <View style={ui.row}><Action label="Previous beliefs" theme={theme} disabled={disabled||offset===0} onPress={()=>void open('beliefs','',activeQuery,Math.max(0,offset-20))}/><Action label="Next beliefs" theme={theme} disabled={disabled||!beliefs.hasMore} onPress={()=>void open('beliefs','',activeQuery,offset+20)}/></View>
   </View>}
   {page==='memories'&&memories&&<View style={ui.stack}><Copy theme={theme} kind="muted">Facts, goals, habits and constraints you previously reviewed. Editing or deleting clears saved comparison settings and explanations; your journal stays.</Copy>
-   {memories.memories.map(memory=><Card key={memory.id} theme={theme}><Copy theme={theme} kind="muted">{memory.kind}</Copy><Copy theme={theme}>{memory.content}</Copy><Action label="Edit memory" theme={theme} disabled={disabled} onPress={()=>setEditor({kind:'memory',id:memory.id,content:memory.content,type:memory.kind})}/><Action label="Delete memory" theme={theme} disabled={disabled} onPress={()=>setEditor({kind:'deleteMemory',id:memory.id})}/>
+   {memories.memories.map(memory=><Card key={memory.id} theme={theme}><Copy theme={theme} kind="muted">{memory.kind}</Copy><Copy theme={theme}>{memory.content}</Copy><Action label="Edit memory" theme={theme} disabled={disabled} onPress={()=>setEditor({kind:'memory',id:memory.id,content:memory.content,type:memory.kind})}/><Action label="Delete memory" theme={theme} variant="danger" disabled={disabled} onPress={()=>setEditor({kind:'deleteMemory',id:memory.id})}/>
     {editor?.kind==='memory'&&editor.id===memory.id&&<View style={ui.stack}><Field label="Memory" value={editor.content} onChange={content=>setEditor({...editor,content})} maxLength={300} theme={theme} multiline disabled={disabled}/>{['fact','goal','habit','constraint'].map(type=><Action key={type} label={type} theme={theme} selected={editor.type===type} disabled={disabled} onPress={()=>setEditor({...editor,type})}/>)}<Action label="Save memory" theme={theme} primary disabled={disabled||!editor.content.trim()} onPress={()=>void change(()=>api.editMemory(memory.id,editor.content,editor.type,memories.generation),'Memory updated.')}/><Action label="Cancel edit" theme={theme} disabled={disabled} onPress={()=>setEditor(null)}/></View>}
-    {editor?.kind==='deleteMemory'&&editor.id===memory.id&&<View style={ui.stack}><Copy theme={theme}>Delete this memory? It will no longer be available to Nudge.</Copy><Action label="Delete this memory" theme={theme} primary disabled={disabled} onPress={()=>void change(()=>api.deleteMemory(memory.id,memories.generation),'Memory deleted.')}/><Action label="Keep memory" theme={theme} disabled={disabled} onPress={()=>setEditor(null)}/></View>}
+    {editor?.kind==='deleteMemory'&&editor.id===memory.id&&<View style={ui.stack}><Copy theme={theme}>Delete this memory? It will no longer be available to Nudge.</Copy><Action label="Delete this memory" theme={theme} variant="danger" disabled={disabled} onPress={()=>void change(()=>api.deleteMemory(memory.id,memories.generation),'Memory deleted.')}/><Action label="Keep memory" theme={theme} disabled={disabled} onPress={()=>setEditor(null)}/></View>}
    </Card>)}{!busy&&!memories.memories.length&&<Copy theme={theme}>No memories match this page.</Copy>}
    <View style={ui.row}><Action label="Previous memories" theme={theme} disabled={disabled||offset===0} onPress={()=>void open('memories','',activeQuery,Math.max(0,offset-20))}/><Action label="Next memories" theme={theme} disabled={disabled||!memories.hasMore} onPress={()=>void open('memories','',activeQuery,offset+20)}/></View>
   </View>}
@@ -169,6 +173,6 @@ export function MoreTools({theme,api,userId,onOpenDecision,onFoundation,onExit}:
    <Action label="Inspect or correct earlier memory" theme={theme} disabled={busy} onPress={()=>void open('beliefs')}/>
   </View>}
   {page!=='home'&&page!=='notes'&&page!=='recap'&&<Action label="Refresh" theme={theme} disabled={busy} onPress={()=>void reload()}/>}
- </View></ScrollView>;
+ </View><PhoneNotificationSettings theme={theme}/></ScrollView>;
 }
 const styles=StyleSheet.create({scroll:{flexGrow:1,padding:layout.space.lg,paddingTop:layout.space.sm,paddingBottom:layout.space.xl},content:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',gap:layout.space.lg},activityTrack:{height:layout.space.sm,borderRadius:layout.radius.small,overflow:'hidden'},activityBar:{height:'100%',borderRadius:layout.radius.small}});

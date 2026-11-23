@@ -1,12 +1,21 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {shouldAskPushOnce} from '../src/push-permission';
+import {pushPromptKey,shouldAskPushOnce} from '../src/push-permission';
 import {nextMilestone} from '../src/milestones';
 import {AccountApi} from '../src/account-api';
 
+test('anonymous and account permission markers use valid distinct SecureStore keys',()=>{
+ assert.equal(pushPromptKey(null),'nudge.push.prompt.v1.anonymous');
+ assert.equal(pushPromptKey('account-1'),'nudge.push.prompt.v1.account-1');
+ assert.notEqual(pushPromptKey(null),pushPromptKey('installation'));
+});
 test('first-use notification permission respects a past choice and OS denial',()=>{
  assert.equal(shouldAskPushOnce({status:'undetermined',canAskAgain:true},false),true);
- for(const seen of [false,true])for(const status of ['granted','denied'])assert.equal(shouldAskPushOnce({status,canAskAgain:true},seen),false);
+ // Expo on Android 13+ reports a never-requested permission as denied but askable.
+ assert.equal(shouldAskPushOnce({status:'denied',canAskAgain:true},false),true);
+ assert.equal(shouldAskPushOnce({status:'denied',canAskAgain:true},true),false);
+ assert.equal(shouldAskPushOnce({status:'denied',canAskAgain:false},false),false);
+ for(const seen of [false,true])assert.equal(shouldAskPushOnce({status:'granted',canAskAgain:true},seen),false);
  assert.equal(shouldAskPushOnce({status:'undetermined'},true),false);
  assert.equal(shouldAskPushOnce({status:'undetermined',canAskAgain:false},false),false);
 });

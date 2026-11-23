@@ -62,7 +62,7 @@ export function ProfilePanel({theme,profile,disabled,preferencesSignal=0,onEdit,
   {!showAnswers&&<>
   <Copy theme={theme} kind="muted">{profile.counts.answers} answers · {profile.counts.domains} areas explored</Copy>
   {!profile.insights.length&&<Card theme={theme}><Copy theme={theme}>No reflection to make yet. A few answers can be a place to start.</Copy><Action label="Try a question" theme={theme} disabled={disabled} onPress={onToday}/></Card>}
-  {profile.insights.slice(insightPage,insightPage+1).map(insight=><Card key={insight.id} theme={theme}>
+  {profile.insights.slice(insightPage,insightPage+1).map(insight=><Card key={insight.id} theme={theme} variant="task">
    <Copy theme={theme} kind="muted">{discoveryDomainLabel(insight.domain)} · {stateLabels[insight.state]}{insight.feedback==='not_me'?' · Excluded from suggestions':insight.feedback==='sometimes'?' · Context needed':''}</Copy>
    {insight.title!=='From your answers'&&<Copy theme={theme} kind="title">{insight.title}</Copy>}{(()=>{const source=profile.answers.find(answer=>insight.evidenceIds.includes(answer.id));return insight.statement.startsWith('For “')&&source?<View style={ui.smallStack}><Copy theme={theme} kind="muted">{source.question.prompt}</Copy><Copy theme={theme}>You chose “{describeDiscoveryResponse(source.question,source.response)}”.</Copy></View>:<Copy theme={theme}>{insight.statement}</Copy>;})()}
    {insight.state==='mixed'&&<Copy theme={theme} kind="muted">Your answers point in different directions. Nudge will ask for context instead of using this as a fixed preference.</Copy>}
@@ -89,9 +89,9 @@ export function ProfilePanel({theme,profile,disabled,preferencesSignal=0,onEdit,
       <Action label="Edit answer" theme={theme} disabled={disabled} hint={answer.question.prompt} onPress={()=>startEdit(answer)}/>
       <Action label={answer.active?'Exclude from profile':'Use in profile'} theme={theme} disabled={disabled} onPress={()=>void onToggle(answer)}/>
      </>}
-     <Action label="Delete answer" theme={theme} disabled={disabled} hint={answer.question.prompt} onPress={()=>{setDeleting(answer.id);setEditing(null);}}/>
+     <Action label="Delete answer" theme={theme} variant="danger" disabled={disabled} hint={answer.question.prompt} onPress={()=>{setDeleting(answer.id);setEditing(null);}}/>
      {deleting===answer.id&&<View style={ui.stack}><Copy theme={theme}>Delete this answer and its history? This cannot be undone.</Copy>
-      <Action label="Delete this answer permanently" theme={theme} primary disabled={disabled} onPress={()=>void onDelete(answer).then(saved=>{if(saved)setDeleting(null);})}/>
+      <Action label="Delete this answer permanently" theme={theme} variant="danger" disabled={disabled} onPress={()=>void onDelete(answer).then(saved=>{if(saved)setDeleting(null);})}/>
       <Action label="Keep it" theme={theme} disabled={disabled} onPress={()=>setDeleting(null)}/>
      </View>}
      {editor(answer)}

@@ -1,21 +1,32 @@
-import {useEffect,useRef,useState} from 'react';
-import {BackHandler,Linking,TextInput,View} from 'react-native';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {BackHandler,Linking,Pressable,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
 import {File,Paths} from 'expo-file-system';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import {AccountApi,AccountApiError,type AccountBasics,type AccountSnapshot,type CheckIn} from './account-api';
-import {type Theme} from './theme';
-import {Action,Card,Copy,LoadingCard,ui} from './components/native-ui';
+import {layout,typography,type Theme} from './theme';
+import {Action,Card,Copy,LoadingCard,StatusBanner,ui} from './components/native-ui';
 import {GoogleButton} from './components/GoogleButton';
+import {TextField} from './components/TextField';
+import {type AuthProvider} from './auth-form';
 import {useFeedback} from './feedback';
 type Section='menu'|'basics'|'privacy'|'terms'|'checkins';
 type Danger='reset'|'history'|'delete';
-export interface AccountToolsProps{theme:Theme;api:AccountApi;onSignOut:()=>Promise<void>;onReauthenticate?:()=>Promise<void>;onDataChanged?:()=>Promise<void>|void;onTermsAccepted?:()=>Promise<void>|void;onDecision?:(id:string)=>void;onExit?:()=>void}
+export interface AccountToolsProps{theme:Theme;api:AccountApi;onSignOut:()=>Promise<void>;onReauthenticate?:()=>Promise<void>;provider?:AuthProvider;onReauthenticateWithPassword?:(password:string)=>Promise<void>;onDataChanged?:()=>Promise<void>|void;onTermsAccepted?:()=>Promise<void>|void;onDecision?:(id:string)=>void;onExit?:()=>void;onPrivacyPage?:()=>void;onExitPage?:()=>void}
+function SettingsRow({icon,label,caption,theme,onPress,disabled,right}:{icon:keyof typeof Ionicons.glyphMap;label:string;caption:string;theme:Theme;onPress?:()=>void;disabled?:boolean;right?:ReactNode}){
+ return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled:!!disabled}} disabled={disabled||!onPress} onPress={onPress}
+  style={({pressed})=>[styles.row,{opacity:disabled?0.45:pressed?0.7:1}]}>
+  <View style={[styles.badge,{backgroundColor:theme.highlightSurface}]}><Ionicons name={icon} size={20} color={theme.accent}/></View>
+  <View style={styles.rowText}><Copy theme={theme}>{label}</Copy><Copy theme={theme} kind="caption">{caption}</Copy></View>
+  {right??<Ionicons name="chevron-forward" size={18} color={theme.muted}/>}
+ </Pressable>;
+}
 /** Renders within the Account tab's existing scroll container. */
-export function AccountTools({theme,api,onSignOut,onReauthenticate,onDataChanged,onTermsAccepted,onDecision,onExit}:AccountToolsProps){
+export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='other',onReauthenticateWithPassword,onDataChanged,onTermsAccepted,onDecision,onExit,onPrivacyPage,onExitPage}:AccountToolsProps){
  const feedback=useFeedback();
- const [section,setSection]=useState<Section>('menu'),[data,setData]=useState<AccountSnapshot|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[uncertain,setUncertain]=useState(false),[reauth,setReauth]=useState(false),[openingGoogle,setOpeningGoogle]=useState(false);
+ const [section,setSection]=useState<Section>('menu'),[data,setData]=useState<AccountSnapshot|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[uncertain,setUncertain]=useState(false),[reauth,setReauth]=useState(false),[openingGoogle,setOpeningGoogle]=useState(false),[reauthPassword,setReauthPassword]=useState(''),[reauthBusy,setReauthBusy]=useState(false);
  const [basics,setBasics]=useState<AccountBasics>({full_name:null,country:null,language:null,occupation:null}),[danger,setDanger]=useState<Danger|null>(null),[confirmation,setConfirmation]=useState(''),[eligible,setEligible]=useState(false),[accepted,setAccepted]=useState(false),[checkins,setCheckins]=useState<CheckIn[]>([]),[checksLoaded,setChecksLoaded]=useState(false),[checksPage,setChecksPage]=useState(0);
- const mounted=useRef(true),locked=useRef(false),version=useRef(0),googleLock=useRef(false);
+ const mounted=useRef(true),locked=useRef(false),version=useRef(0),googleLock=useRef(false),reauthLock=useRef(false);
  const disabled=busy||loading||uncertain;
  useEffect(()=>{mounted.current=true;try{const old=new File(Paths.cache,'nudge-export.json');if(old.exists)old.delete();}catch{/* Clear a legacy private export on the next app launch. */}void reload();return()=>{mounted.current=false;version.current++;};},[api]);
  useEffect(()=>{const listener=BackHandler.addEventListener('hardwareBackPress',()=>{if(busy)return true;if(danger){setDanger(null);setConfirmation('');return true;}if(section!=='menu'){setSection('menu');return true;}if(onExit){onExit();return true;}return false;});return()=>listener.remove();},[busy,danger,section,onExit]);
@@ -49,26 +60,55 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,onDataChanged
   try{await onReauthenticate();}catch(reason){report(reason);}
   finally{googleLock.current=false;if(mounted.current)setOpeningGoogle(false);}
  }
+ async function reconnectEmail(){
+  if(reauthLock.current||!onReauthenticateWithPassword||!reauthPassword)return;
+  reauthLock.current=true;setReauthBusy(true);
+  try{await onReauthenticateWithPassword(reauthPassword);if(mounted.current){setReauthPassword('');await reload();}}
+  catch(reason){if(mounted.current){setError(reason instanceof Error?reason.message:'Could not confirm your password. Try again.');setReauth(true);}}
+  finally{reauthLock.current=false;if(mounted.current)setReauthBusy(false);}
+ }
  function chooseDanger(next:Danger){setDanger(next);setConfirmation('');setError('');}
  const keyword=danger==='reset'?'FORGET':danger==='history'?'DELETE HISTORY':'DELETE';
+ const initials=(basics.full_name??'').trim().split(/\s+/).filter(Boolean).map(part=>part[0]).slice(0,2).join('').toUpperCase();
  return <View style={ui.stack}>
   {section!=='menu'&&<Action label="Back to account" theme={theme} disabled={busy} onPress={()=>{setSection('menu');setDanger(null);}}/>}
   {loading&&<LoadingCard label="Loading account settings…" theme={theme}/>}
-  {!!notice&&<Card theme={theme}><Copy theme={theme} live>{notice}</Copy></Card>}
-  {!!error&&<Card theme={theme}><Copy theme={theme} live>{error}</Copy>{reauth&&onReauthenticate&&<GoogleButton label="Sign in with Google again" disabled={busy} busy={openingGoogle} onPress={()=>void reconnectGoogle()}/>}<Action label="Reload account" theme={theme} disabled={busy} onPress={()=>void reload()}/></Card>}
+  {!!notice&&<StatusBanner theme={theme}>{notice}</StatusBanner>}
+  {!!error&&<Card theme={theme}><StatusBanner theme={theme} tone="danger">{error}</StatusBanner>
+   {reauth&&provider==='email'&&onReauthenticateWithPassword?<View style={ui.smallStack}>
+    <Copy theme={theme} kind="caption">Confirm your password to continue with this account.</Copy>
+    <TextField label="Password" value={reauthPassword} onChange={setReauthPassword} theme={theme} secure disabled={busy||reauthBusy} autoComplete="password" textContentType="password" placeholder="Your password" returnKeyType="done" onSubmitEditing={()=>void reconnectEmail()}/>
+    <Action primary label="Confirm and continue" theme={theme} busy={reauthBusy} disabled={busy||reauthBusy||!reauthPassword} onPress={()=>void reconnectEmail()}/>
+   </View>:reauth&&onReauthenticate?<GoogleButton label="Sign in with Google again" disabled={busy} busy={openingGoogle} onPress={()=>void reconnectGoogle()}/>:null}
+   <Action label="Reload account" theme={theme} disabled={busy} onPress={()=>void reload()}/></Card>}
   {uncertain&&!error&&<Action label="Reload account before continuing" theme={theme} disabled={busy} onPress={()=>void reload()}/>}
   {section==='menu'&&<View style={ui.stack}>
-   <Action label="Edit profile" theme={theme} disabled={disabled} onPress={()=>setSection('basics')}/>
-   <Action label="Privacy and data" theme={theme} disabled={disabled} onPress={()=>setSection('privacy')}/>
-   <Action label="Check-ins" theme={theme} disabled={disabled} onPress={()=>void loadChecks()}/>
-   <Action label="Gentle sounds" theme={theme} selected={feedback.preferences.sound} onPress={()=>void feedback.setPreference('sound',!feedback.preferences.sound)}/>
+   <Copy theme={theme} kind="caption">Profile</Copy>
+   <Card theme={theme}><SettingsRow icon="person-circle-outline" label="Edit profile" caption="Name, country, language and occupation" theme={theme} disabled={disabled} onPress={()=>setSection('basics')}/></Card>
+   <Copy theme={theme} kind="caption">Preferences</Copy>
+   <Card theme={theme}>
+    <SettingsRow icon="volume-high-outline" label="Gentle sounds" caption="Soft feedback when you save" theme={theme} disabled={disabled} onPress={()=>void feedback.setPreference('sound',!feedback.preferences.sound)} right={<Switch value={feedback.preferences.sound} onValueChange={value=>void feedback.setPreference('sound',value)} disabled={disabled} trackColor={{false:theme.controlLine,true:theme.accent}} thumbColor={theme.card}/>}/>
+    <SettingsRow icon="notifications-outline" label="Check-ins" caption="Return to choices you made" theme={theme} disabled={disabled} onPress={()=>void loadChecks()}/>
+   </Card>
+   <Copy theme={theme} kind="caption">Privacy & data</Copy>
+   <Card theme={theme}>
+    <SettingsRow icon="shield-checkmark-outline" label="Privacy and data" caption="AI assistance and data controls" theme={theme} disabled={disabled} onPress={()=>setSection('privacy')}/>
+    <SettingsRow icon="document-text-outline" label="Privacy policy" caption="How we use your data, in plain language" theme={theme} disabled={disabled} onPress={onPrivacyPage??(()=>void openPolicy('/privacy'))}/>
+    {onExitPage&&<SettingsRow icon="exit-outline" label="Pause or delete account" caption="Take a break, or leave for good" theme={theme} disabled={disabled} onPress={onExitPage}/>}
+   </Card>
    {!!feedback.error&&<Copy theme={theme} live>{feedback.error}</Copy>}
    {data&&data.profile.terms_version!==data.policyVersion&&<Action label="Review the current terms" theme={theme} disabled={disabled} onPress={()=>setSection('terms')}/>}
   </View>}
-  {section==='basics'&&data&&<Card theme={theme}><Copy theme={theme} kind="title">Your profile</Copy>
-   {([{key:'full_name',label:'Name',max:80},{key:'country',label:'Country',max:60},{key:'language',label:'Language',max:40},{key:'occupation',label:'Occupation',max:80}]as const).map(field=><View key={field.key} style={ui.smallStack}><Copy theme={theme}>{field.label}</Copy><TextInput accessibilityLabel={field.label} value={basics[field.key]??''} onChangeText={value=>setBasics(current=>({...current,[field.key]:value}))} maxLength={field.max} editable={!disabled} style={[ui.input,{backgroundColor:theme.card,color:theme.text,borderColor:theme.controlLine}]}/></View>)}
-   <Action label="Save profile" theme={theme} primary disabled={disabled} onPress={()=>void mutate(()=>api.basics({...basics}),'Profile saved.')}/>
-  </Card>}
+  {section==='basics'&&data&&<View style={ui.stack}>
+   <View style={styles.profileHead}>
+    <View style={[styles.avatar,{backgroundColor:theme.highlightSurface}]}>{initials?<Text style={[typography.title,{color:theme.accent}]}>{initials}</Text>:<Ionicons name="person" size={28} color={theme.accent}/>}</View>
+    <View style={styles.rowText}><Copy theme={theme} kind="title">Edit profile</Copy><Copy theme={theme} kind="muted">Only you can see these details.</Copy></View>
+   </View>
+   <Card theme={theme}>
+    {([{key:'full_name',label:'Name',max:80,placeholder:'How should Nudge address you?'},{key:'country',label:'Country',max:60,placeholder:'Where you live'},{key:'language',label:'Language',max:40,placeholder:'Your preferred language'},{key:'occupation',label:'Occupation',max:80,placeholder:'What you spend your days on'}]as const).map(field=><TextField key={field.key} label={field.label} value={basics[field.key]??''} onChange={value=>setBasics(current=>({...current,[field.key]:value}))} maxLength={field.max} placeholder={field.placeholder} disabled={disabled} theme={theme}/>)}
+    <Action label="Save profile" theme={theme} primary disabled={disabled} onPress={()=>void mutate(()=>api.basics({...basics}),'Profile saved.')}/>
+   </Card>
+  </View>}
   {section==='terms'&&data&&<Card theme={theme}><Copy theme={theme} kind="title">Your choice about the terms</Copy><Copy theme={theme}>Read Nudge’s current Terms and Privacy policy before continuing. They describe eligibility, how your answers are used and your controls.</Copy>
    <Action label="Read Terms · opens browser" theme={theme} onPress={()=>void openPolicy('/terms')}/><Action label="Read Privacy policy · opens browser" theme={theme} onPress={()=>void openPolicy('/privacy')}/>
    <Action label={`I meet the Terms’ eligibility requirements (${data.minimumAge}+).`} theme={theme} selected={eligible} disabled={disabled} onPress={()=>setEligible(!eligible)}/>
@@ -81,11 +121,11 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,onDataChanged
     <Action label={data.profile.ai_enabled?'Turn off AI assistance':'Turn on AI assistance'} theme={theme} disabled={disabled||!data.profile.ai_enabled&&(!data.aiAvailable||data.profile.terms_version!==data.policyVersion)} selected={data.profile.ai_enabled} onPress={()=>void mutate(()=>api.ai(!data.profile.ai_enabled),data.profile.ai_enabled?'AI assistance turned off. Saved comparison settings and explanations were cleared.':'AI assistance turned on.',{privacy:true})}/>
    </Card>}
    <Action label="Privacy policy" hint="Opens in your browser" theme={theme} onPress={()=>void openPolicy('/privacy')}/>
-   <Card theme={theme}><Copy theme={theme} kind="title">Start fresh, or leave</Copy><Action label="Make Nudge forget learned patterns" theme={theme} disabled={disabled} onPress={()=>chooseDanger('reset')}/><Action label="Delete decision history" theme={theme} disabled={disabled} onPress={()=>chooseDanger('history')}/><Action label="Delete my account" theme={theme} disabled={disabled} onPress={()=>chooseDanger('delete')}/>
+   <Card theme={theme}><Copy theme={theme} kind="title">Start fresh, or leave</Copy><Action label="Make Nudge forget learned patterns" theme={theme} variant="danger" disabled={disabled} onPress={()=>chooseDanger('reset')}/><Action label="Delete decision history" variant="danger" theme={theme} disabled={disabled} onPress={()=>chooseDanger('history')}/><Action label="Delete my account" theme={theme} variant="danger" disabled={disabled} onPress={()=>chooseDanger('delete')}/>
     {danger&&<View style={ui.stack}>
      <Copy theme={theme}>{danger==='reset'?'This removes learned patterns from use. Your journal stays, but Nudge will not use older learning to rank decisions.':danger==='history'?'This permanently deletes your decisions, options and reflections. Review anything you need first.':'This permanently removes your live account, answers, journal, memories, reminders and votes. Your owned circles and polls are removed for their members too. Review anything you need first. Restricted backups and logs follow the published retention policy.'}</Copy>
      <Copy theme={theme}>Type {keyword} to confirm</Copy><TextInput accessibilityLabel={`Type ${keyword} to confirm`} value={confirmation} onChangeText={setConfirmation} autoCapitalize="characters" autoCorrect={false} editable={!disabled} style={[ui.input,{backgroundColor:theme.card,color:theme.text,borderColor:theme.controlLine}]}/>
-     <Action label={danger==='delete'?'Permanently delete my account':danger==='history'?'Delete my decision history':'Forget learned patterns'} theme={theme} primary disabled={disabled||confirmation!==keyword} onPress={()=>{if(danger==='reset')void mutate(()=>api.reset('FORGET'),'Learned patterns reset.',{privacy:true});else if(danger==='history')void mutate(()=>api.deleteHistory('DELETE HISTORY'),'Decision history deleted.',{privacy:true});else void mutate(()=>api.deleteAccount('DELETE'),'Account deleted.',{deleted:true});}}/>
+     <Action label={danger==='delete'?'Permanently delete my account':danger==='history'?'Delete my decision history':'Forget learned patterns'} theme={theme} variant="danger" disabled={disabled||confirmation!==keyword} onPress={()=>{if(danger==='reset')void mutate(()=>api.reset('FORGET'),'Learned patterns reset.',{privacy:true});else if(danger==='history')void mutate(()=>api.deleteHistory('DELETE HISTORY'),'Decision history deleted.',{privacy:true});else void mutate(()=>api.deleteAccount('DELETE'),'Account deleted.',{deleted:true});}}/>
      <Action label="Keep my data" theme={theme} disabled={busy} onPress={()=>{setDanger(null);setConfirmation('');}}/>
     </View>}
    </Card>
@@ -102,3 +142,10 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,onDataChanged
   </View>}
  </View>;
 }
+const styles=StyleSheet.create({
+ row:{flexDirection:'row',alignItems:'center',gap:layout.space.md,minHeight:layout.target,paddingVertical:layout.space.xs},
+ badge:{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center'},
+ rowText:{flex:1,gap:2},
+ profileHead:{flexDirection:'row',alignItems:'center',gap:layout.space.md},
+ avatar:{width:64,height:64,borderRadius:32,alignItems:'center',justifyContent:'center'},
+});

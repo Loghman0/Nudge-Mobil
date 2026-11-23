@@ -1,7 +1,8 @@
 param([string]$Artifact='', [string]$Report='')
 $ErrorActionPreference='Stop'
-$webRoot=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
-if(!$Artifact){$Artifact=Join-Path $webRoot 'mobile/dist/nudge-preview-arm64-v8a.apk'}
+$workspaceRoot=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+$webRoot=Join-Path $workspaceRoot 'Web'
+if(!$Artifact){$Artifact=Join-Path $workspaceRoot 'Mobil/dist/nudge-preview-arm64-v8a.apk'}
 if(!$Report){$Report=Join-Path $webRoot '.local/mobile-current-artifact.json'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $privateValues=@()

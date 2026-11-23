@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {Animated, Easing, Image, StyleSheet, Text, View} from 'react-native';
+import {Animated, Easing, Image, StyleSheet, View} from 'react-native';
 import {layout, typography, type Theme} from '../theme';
 import {useReducedMotion} from './motion';
 
@@ -18,7 +18,7 @@ export function OpeningMotion({ready, theme, onComplete}: {
     beat.setValue(0);
     const animation = Animated.timing(beat, {
       toValue: 1,
-      duration: 620,
+      duration: 760,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
       isInteraction: false,
@@ -32,7 +32,8 @@ export function OpeningMotion({ready, theme, onComplete}: {
     if (reduced) { onComplete(); return; }
     const exit = Animated.timing(opacity, {
       toValue: 0,
-      duration: 160,
+      duration: 200,
+      easing: Easing.in(Easing.quad),
       useNativeDriver: true,
       isInteraction: false,
     });
@@ -40,38 +41,43 @@ export function OpeningMotion({ready, theme, onComplete}: {
     return () => exit.stop();
   }, [ready, reduced, settled, opacity, onComplete]);
 
-  function pageMotion(side: -1 | 1) {
-    return reduced ? {} : {
-      opacity: beat.interpolate({inputRange: [0, 0.12, 1], outputRange: [0, 1, 1]}),
-      transform: [
-        {translateX: beat.interpolate({inputRange: [0, 1], outputRange: [side * 45, side * 15]})},
-        {translateY: beat.interpolate({inputRange: [0, 1], outputRange: [19, 9]})},
-        {rotate: beat.interpolate({inputRange: [0, 1], outputRange: [`${side * 18}deg`, `${side * 9}deg`]})},
-      ],
-    };
-  }
+  const reveal = (from: number, to: number) =>
+    beat.interpolate({inputRange: [0, from, to, 1], outputRange: [0, 0, 1, 1]});
+  const markStyle = reduced ? undefined : {
+    opacity: beat.interpolate({inputRange: [0, 0.16, 1], outputRange: [0, 1, 1]}),
+    transform: [{scale: beat.interpolate({inputRange: [0, 0.55, 0.78, 1], outputRange: [0.8, 1.07, 0.97, 1]})}],
+  };
+  const glowStyle = reduced ? {opacity: 1} : {
+    opacity: reveal(0.05, 0.6),
+    transform: [{scale: beat.interpolate({inputRange: [0, 1], outputRange: [0.7, 1]})}],
+  };
+  const ringStyle = reduced ? {opacity: 0.6} : {
+    opacity: beat.interpolate({inputRange: [0, 0.3, 0.8, 1], outputRange: [0, 0.7, 0.5, 0.35]}),
+    transform: [{scale: beat.interpolate({inputRange: [0, 1], outputRange: [0.86, 1.12]})}],
+  };
 
   return <Animated.View
     accessible accessibilityRole="image" accessibilityLabel="Opening Nudge"
     style={[StyleSheet.absoluteFill, styles.overlay, {backgroundColor: theme.surface, opacity}]}
   >
-    <View style={styles.emblem} importantForAccessibility="no-hide-descendants">
-      <Animated.View style={[styles.page, styles.back, {backgroundColor: theme.selection, borderColor: theme.line}, pageMotion(-1)]}/>
-      <Animated.View style={[styles.page, styles.front, {backgroundColor: theme.card, borderColor: theme.line}, pageMotion(1)]}/>
-      <Animated.View style={reduced ? undefined : {transform: [{scale: beat.interpolate({inputRange: [0, 0.7, 1], outputRange: [0.9, 1.035, 1]})}]}}>
+    <View style={styles.stage} pointerEvents="none">
+      <Animated.View style={[styles.glow, {backgroundColor: theme.highlightSurface}, glowStyle]}/>
+      <Animated.View style={[styles.ring, {borderColor: theme.line}, ringStyle]}/>
+      <Animated.View style={markStyle}>
         <Image accessible={false} source={require('../../assets/mark.png')} style={styles.mark}/>
       </Animated.View>
     </View>
-    <Animated.Text accessible={false} style={[styles.wordmark, {color: theme.text, opacity: reduced ? 1 : beat.interpolate({inputRange: [0, 0.22, 0.86, 1], outputRange: [0, 0, 1, 1]})}]}>Nudge</Animated.Text>
+    <Animated.Text accessible={false} style={[styles.wordmark, {color: theme.text, opacity: reduced ? 1 : reveal(0.3, 0.85)}]}>Nudge</Animated.Text>
+    <Animated.Text accessible={false} style={[styles.tagline, {color: theme.muted, opacity: reduced ? 1 : reveal(0.5, 1)}]}>Small choices, clearer you.</Animated.Text>
   </Animated.View>;
 }
 
 const styles = StyleSheet.create({
-  overlay: {alignItems: 'center', justifyContent: 'center', gap: layout.space.lg},
-  emblem: {width: 184, height: 116, alignItems: 'center', justifyContent: 'center'},
-  page: {position: 'absolute', width: 80, height: 90, borderRadius: 19, borderWidth: 1},
-  back: {transform: [{translateX: -15}, {translateY: 9}, {rotate: '-9deg'}]},
-  front: {transform: [{translateX: 15}, {translateY: 9}, {rotate: '9deg'}]},
-  mark: {width: 92, height: 92},
+  overlay: {alignItems: 'center', justifyContent: 'center', gap: layout.space.sm},
+  stage: {alignItems: 'center', justifyContent: 'center', width: 220, height: 220, marginBottom: layout.space.md},
+  glow: {position: 'absolute', width: 200, height: 200, borderRadius: 100},
+  ring: {position: 'absolute', width: 220, height: 220, borderRadius: 110, borderWidth: 1},
+  mark: {width: 104, height: 104},
   wordmark: {...typography.hero, fontSize: 36, lineHeight: 46, textAlign: 'center'},
+  tagline: {...typography.intro, textAlign: 'center'},
 });

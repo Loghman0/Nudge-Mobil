@@ -10,8 +10,9 @@ const outputs=[
  ['src/lib/services/comparison-criteria.ts','src/core/comparison-criteria.ts'],
  ['src/lib/services/reminder-local-time.ts','src/core/reminder-local-time.ts'],
  ['data/discovery-preview.json','src/core/questions.json'],
+ ['data/discovery-onboarding.json','src/core/onboarding.json'],
 ];
-const root=new URL('../',import.meta.url),webRoot=new URL('../../',import.meta.url);
+const root=new URL('../',import.meta.url),webRoot=new URL('../../Web/',import.meta.url);
 const provenance=[];
 for(const [source,target] of outputs){
  const bytes=await readFile(new URL(source,webRoot));
