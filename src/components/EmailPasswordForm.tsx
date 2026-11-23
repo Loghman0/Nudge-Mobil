@@ -70,10 +70,8 @@ export function EmailPasswordForm({theme,busy=false,signInOnly=false,onSignIn,on
   </ScreenTransition>
   {formError?<StatusBanner theme={theme} tone="danger">{formError}</StatusBanner>:null}
   {notice?<StatusBanner theme={theme} tone="success">{notice}</StatusBanner>:null}
-  <Action primary label={authSubmitLabel(mode)} theme={theme} busy={submitting} disabled={blocked}
-   hint={mode==='signin'?'Sign in with your email and password to keep these answers.':'Create an account with your email and password to keep these answers.'}
-   onPress={()=>void submit()}/>
-  <Copy theme={theme} kind="caption">{signInOnly?'Use the email and password you signed up with.':mode==='signin'?'New to Nudge? Create an account above.':'We’ll email you a confirmation link before you can sign in.'}</Copy>
+  <Action primary label={authSubmitLabel(mode)} theme={theme} busy={submitting} disabled={blocked} onPress={()=>void submit()}/>
+  {!signInOnly&&<Copy theme={theme} kind="caption">{mode==='signin'?'New to Nudge? Create an account above.':'We’ll email you a confirmation link before you can sign in.'}</Copy>}
  </View>;
 }
 const styles=StyleSheet.create({

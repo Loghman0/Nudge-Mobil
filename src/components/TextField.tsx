@@ -1,6 +1,6 @@
 import {useState,type ComponentRef,type Ref} from 'react';
 import {Pressable,StyleSheet,Text,TextInput,View,type KeyboardTypeOptions,type StyleProp,type TextInputProps,type ViewStyle} from 'react-native';
-import {layout,motion,typography,type Theme} from '../theme';
+import {layout,typography,type Theme} from '../theme';
 import {Copy,ui} from './native-ui';
 
 type TextFieldProps={
@@ -17,7 +17,7 @@ export function TextField({label,value,onChange,theme,error,hint,secure=false,di
  const borderColor=error?theme.danger:focused?theme.accent:theme.controlLine;
  return <View style={[ui.smallStack,style]}>
   <Copy theme={theme} kind="caption">{label}</Copy>
-  <View style={[field.row,{borderColor,backgroundColor:theme.card,opacity:disabled?motion.disabledOpacity:1}]}>
+  <View style={[field.row,{borderColor:disabled?theme.controlLine:borderColor,backgroundColor:disabled?theme.surface:theme.card}]}>
    <TextInput ref={inputRef} accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{disabled}} editable={!disabled}
     value={value} onChangeText={onChange} secureTextEntry={secure&&!revealed} keyboardType={keyboardType} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect}
     maxLength={maxLength} placeholder={placeholder} placeholderTextColor={theme.muted} selectionColor={theme.accent}

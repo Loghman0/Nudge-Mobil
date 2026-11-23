@@ -62,7 +62,8 @@
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#f6f7f9"
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png",
+        "backgroundColor": "#355db9"
       },
       "allowBackup": false,
       "googleServicesFile": "./google-services.json"

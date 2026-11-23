@@ -209,7 +209,7 @@ function NativePreview(){
     </>}
     {screen.kind==='results'&&<>
      <Text accessibilityRole="header" style={styles.hero}>{signInOnly?'Welcome back':'You’re ready to Nudge.'}</Text>
-     <Text style={styles.intro}>{signInOnly?'Sign in to pick up where you left off.':'Save your answers and start exploring.'}</Text>
+     {!signInOnly&&<Text style={styles.intro}>Save your answers and start exploring.</Text>}
      {error?<StatusBanner theme={theme} tone="danger">{error}</StatusBanner>:null}
      <GoogleButton busy={auth.busy} disabled={auth.busy} hint={signInOnly?'Sign in with Google to continue.':'Sign in with Google to keep these answers and continue.'} onPress={()=>{if(signInOnly)void auth.signIn();else void beginSignIn();}}/>
      <EmailPasswordForm theme={theme} busy={auth.busy} signInOnly={signInOnly} onSignIn={signInOnly?async(email,password)=>{await auth.signInWithPassword(email,password);}:beginEmailSignIn} onSignUp={beginEmailSignUp}/>
