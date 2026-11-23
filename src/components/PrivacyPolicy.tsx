@@ -13,8 +13,7 @@ const sections:{icon:keyof typeof Ionicons.glyphMap;title:string;body:string}[]=
 /** Plain-language, in-app privacy notice. The full legal notice opens in the browser. */
 export function PrivacyPolicy({theme}:{theme:Theme}){
  return <View style={ui.stack}>
-  <Copy theme={theme} kind="hero">How we use your data</Copy>
-  <Copy theme={theme} kind="muted">The short version, in plain language. Nudge is a self-knowledge tool, not a clinical or diagnostic service.</Copy>
+  <Copy theme={theme} kind="muted">Nudge is a self-knowledge tool, not a clinical or diagnostic service.</Copy>
   {sections.map(section=><Card key={section.title} theme={theme}>
    <View style={styles.row}>
     <View style={[styles.badge,{backgroundColor:theme.highlightSurface}]}><Ionicons name={section.icon} size={20} color={theme.accent}/></View>

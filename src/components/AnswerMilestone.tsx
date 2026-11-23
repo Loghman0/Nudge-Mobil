@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Animated,StyleSheet,Text,View} from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {secureStorage} from '../secure-storage';
 import {nextMilestone} from '../milestones';
 import {layout,typography,type Theme} from '../theme';
@@ -12,6 +13,6 @@ export function AnswerMilestone({userId,count,theme}:{userId:string;count:number
  useEffect(()=>{if(high.current===null||count<=high.current)return;const found=nextMilestone(high.current,count);high.current=count;void secureStorage.setItem('nudge.milestones.v1.'+userId,String(count)).catch(()=>{});if(found){setMilestone(found);play('saved');}},[count,userId,play]);
  useEffect(()=>{if(!milestone)return;opacity.setValue(reduced?1:0);const animation=Animated.timing(opacity,{toValue:1,duration:reduced?0:160,useNativeDriver:true});animation.start();const timer=setTimeout(()=>setMilestone(null),2800);return()=>{animation.stop();clearTimeout(timer);};},[milestone,reduced,opacity]);
  if(!milestone)return null;
- return <Animated.View pointerEvents="none" style={[styles.toast,{backgroundColor:theme.selection,opacity}]}><Text accessible={false} style={{fontSize:22}}>🌱</Text><View style={{flexShrink:1}}><Text accessibilityLiveRegion="polite" style={[typography.button,{color:theme.text}]}>{milestone} answers saved</Text></View></Animated.View>;
+ return <Animated.View pointerEvents="none" style={[styles.toast,{backgroundColor:theme.selection,opacity}]}><Ionicons accessible={false} name="sparkles" size={20} color={theme.accent}/><View style={{flexShrink:1}}><Text accessibilityLiveRegion="polite" style={[typography.button,{color:theme.text}]}>{milestone} answers saved</Text></View></Animated.View>;
 }
 const styles=StyleSheet.create({toast:{position:'absolute',bottom:layout.space.lg,alignSelf:'center',maxWidth:layout.maxWidth,marginHorizontal:layout.space.lg,borderRadius:layout.radius.small,padding:layout.space.md,flexDirection:'row',alignItems:'center',gap:layout.space.sm,elevation:2}});

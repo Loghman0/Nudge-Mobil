@@ -78,9 +78,9 @@ export function MoreTools({theme,api,userId,onOpenDecision,onFoundation,onExit}:
  async function shareInvite(){if(!detail?.circle.invite_code)return;try{await Share.share({message:`Join my Nudge decision circle with this code: ${detail.circle.invite_code}`});}catch{setError('Could not open sharing. The invitation code is still shown here.');}}
  async function inspect(id:string){if(locked.current)return;locked.current=true;setBusy(true);setError('');try{const value=await api.evidence(id);if(mounted.current)setEvidence({id,rows:value.evidence});}catch(e){report(e);}finally{locked.current=false;if(mounted.current)setBusy(false);}}
  const title={recap:'Your last 30 days',notes:'Add a note',home:'Tools',circles:'Decision circles',circle:detail?.circle.name??'Decision circle',earlier:'Earlier preferences',beliefs:'Earlier memory',memories:'Memories',outcomes:'Outcome patterns',activity:'Decision activity',timeline:'Preference timeline'}[page];
- return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}><View style={styles.content}>
+ return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}><View style={styles.content}>
   {page!=='home'&&<Action label={page==='circle'?'All circles':page==='activity'||page==='recap'?'Back to outcome patterns':page==='timeline'?'Back to earlier preferences':'Back to tools'} theme={theme} disabled={busy} onPress={back}/>}
-  <Copy theme={theme} kind="hero">{title}</Copy>
+  {page!=='home'&&<Copy theme={theme} kind="hero">{title}</Copy>}
   {!!notice&&<StatusBanner theme={theme}>{notice}</StatusBanner>}
   {!!error&&<Card theme={theme}><StatusBanner theme={theme} tone="danger">{error}</StatusBanner>{blocked&&<Copy theme={theme} kind="muted">The change may have saved. Reload and review the current data before trying it again.</Copy>}<Action label="Reload latest data" theme={theme} disabled={busy} onPress={()=>void reload()}/></Card>}
   {!!error&&((page==='activity'&&!!outcomes?.activity)||(page==='timeline'&&!!timeline))&&<Copy theme={theme} kind="muted">Showing the last loaded timeline. Its as-of time is shown below.</Copy>}
@@ -175,4 +175,4 @@ export function MoreTools({theme,api,userId,onOpenDecision,onFoundation,onExit}:
   {page!=='home'&&page!=='notes'&&page!=='recap'&&<Action label="Refresh" theme={theme} disabled={busy} onPress={()=>void reload()}/>}
  </View><PhoneNotificationSettings theme={theme}/></ScrollView>;
 }
-const styles=StyleSheet.create({scroll:{flexGrow:1,padding:layout.space.lg,paddingTop:layout.space.sm,paddingBottom:layout.space.xl},content:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',gap:layout.space.lg},activityTrack:{height:layout.space.sm,borderRadius:layout.radius.small,overflow:'hidden'},activityBar:{height:'100%',borderRadius:layout.radius.small}});
+const styles=StyleSheet.create({scroll:{flexGrow:1,paddingHorizontal:layout.gutter,paddingTop:layout.space.sm,paddingBottom:layout.space.xl},content:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',gap:layout.space.lg},activityTrack:{height:layout.space.sm,borderRadius:layout.radius.small,overflow:'hidden'},activityBar:{height:'100%',borderRadius:layout.radius.small}});

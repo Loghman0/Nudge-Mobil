@@ -18,8 +18,8 @@ export function FoundationTools({theme,api,onBack,onSaved}:FoundationToolsProps)
   catch(reason){if(mounted.current){report(reason);setBlocked(true);}}finally{locked.current=false;if(mounted.current)setBusy(false);}
  }
  const question=step===null?null:state?.questions[step];
- return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:layout.space.lg,gap:layout.space.md,width:'100%',maxWidth:layout.maxWidth,alignSelf:'center'}}>
-  {onBack&&<Action label="Back to tools" theme={theme} disabled={busy} onPress={onBack}/>}<Copy theme={theme} kind="hero">Earlier starter preferences</Copy><Copy theme={theme} kind="muted">An optional set of older starter questions. These are separate from Today and your six-question preview.</Copy>
+ return <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{padding:layout.gutter,gap:layout.space.md,width:'100%',maxWidth:layout.maxWidth,alignSelf:'center'}}>
+  <Copy theme={theme} kind="muted">An optional set of older starter questions. These are separate from Today and your six-question preview.</Copy>
   {loading&&<LoadingCard label="Loading starter preferences…" theme={theme}/>}{!!error&&<Copy theme={theme} live>{error}</Copy>}{!!notice&&<Copy theme={theme} live>{notice}</Copy>}
   {blocked&&<Copy theme={theme}>The save may have completed. Reload ends this draft; check your saved answers before answering again.</Copy>}<Action label="Reload starter preferences" theme={theme} disabled={busy||loading} onPress={()=>void reload()}/>
   {state&&!state.available&&<Card theme={theme}><Copy theme={theme}>These earlier starter questions are unavailable. Today’s questions still work.</Copy></Card>}

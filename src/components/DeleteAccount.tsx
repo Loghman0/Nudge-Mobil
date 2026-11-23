@@ -32,8 +32,6 @@ export function DeleteAccount({theme,busy,onRecordReasons,onPause,onDelete}:{the
   finally{setWorking(false);}
  }
  return <View style={ui.stack}>
-  <Copy theme={theme} kind="hero">Leave Nudge</Copy>
-  <Copy theme={theme} kind="muted">We’re sorry to see you go. Before you choose, tell us why — it helps us fix what went wrong. Reasons are stored without your name and only used as totals.</Copy>
   <Card theme={theme}>
    {reasons.map(reason=>{
     const selected=picked.includes(reason.id);

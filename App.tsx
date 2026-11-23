@@ -6,7 +6,7 @@ import {answerPreview,describeDiscoveryResponse,type DiscoveryResponse,type Prev
 import {buildOnboardingPlan,ONBOARDING_KEY,parseOnboardingPlan,planQuestions,type OnboardingPlan} from './src/onboarding';
 import type {DiscoveryQuestion} from './src/core/types';
 import {layout,themes,typography,type Theme} from './src/theme';
-import {Action,Choice,ProgressIndicator,StatusBanner} from './src/components/native-ui';
+import {Action,Choice,ProgressIndicator,StatusBanner,TopBar} from './src/components/native-ui';
 import {GoogleButton} from './src/components/GoogleButton';
 import {EmailPasswordForm} from './src/components/EmailPasswordForm';
 import {AccountScreen} from './src/AccountScreen';
@@ -23,8 +23,8 @@ import {SettingsApi,FoundationApi} from './src/settings-api';
 import {NativePushContext,useNativePush} from './src/use-native-push';
 import {FeedbackProvider} from './src/feedback';
 import {MotionProvider,ScreenTransition,Stagger} from './src/components/motion';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {OpeningMotion} from './src/components/OpeningMotion';
-import {Confetti} from './src/components/Confetti';
 import {LoadingScreen} from './src/components/LoadingScreen';
 import {shouldReplayOpening} from './src/launch-policy';
 
@@ -42,8 +42,7 @@ function NativePreview(){
  const [plan,setPlan]=useState<OnboardingPlan|null>(null);
  const previewLock=useRef(false);
  const [opening,setOpening]=useState(true);
- const [confetti,setConfetti]=useState(false);
- const celebrated=useRef<string|null>(null);
+ const [iconsReady,setIconsReady]=useState(false);
  const [returnSequence,setReturnSequence]=useState(0);
  const backgroundedAt=useRef<number|null>(null);
  const closeOpening=useCallback(()=>setOpening(false),[]);
@@ -156,14 +155,8 @@ function NativePreview(){
   return false;
  },[opening,screen,openQuestion,auth.session,questions]);
  useEffect(()=>{const listener=BackHandler.addEventListener('hardwareBackPress',goBack);return()=>listener.remove();},[goBack]);
- useEffect(()=>{
-  const user=auth.session?.user;
-  if(!user){celebrated.current=null;return;}
-  if(celebrated.current===user.id)return;
-  celebrated.current=user.id;
-  const created=Date.parse(user.created_at??'');
-  if(Number.isFinite(created)&&Date.now()-created<60000)setConfetti(true);
- },[auth.session?.user.id]);
+ // Tab and row icons render empty until the icon font is loaded, so the launch waits for it.
+ useEffect(()=>{let active=true;void Ionicons.loadFont().then(()=>{if(active)setIconsReady(true);}).catch(()=>{if(active)setIconsReady(true);});return()=>{active=false;};},[]);
  useEffect(()=>{
   scroll.current?.scrollTo({y:0,animated:false});
   if(screen.kind==='question'&&question)AccessibilityInfo.announceForAccessibility(`Question ${screen.index+1} of ${questions.length}. ${question.prompt}`);
@@ -189,13 +182,11 @@ function NativePreview(){
  return <NativePushContext.Provider value={push}><SafeAreaView style={styles.safe} edges={['top','bottom','left','right']}>
   <StatusBar style="dark"/>
   <View style={base.appSurface} pointerEvents={opening?'none':'auto'} accessibilityElementsHidden={opening} importantForAccessibility={opening?'no-hide-descendants':'auto'}>
-  <View style={styles.header}>
-   <View style={base.brand}><Image source={require('./assets/mark.png')} style={base.mark} accessible={false}/><Text style={styles.brandName}>Nudge</Text></View>
-  </View>
+  {(Gallery||!auth.session)&&<TopBar theme={theme}/>}
   {auth.error?<Text accessibilityLiveRegion="assertive" style={[styles.body,{paddingHorizontal:layout.space.lg}]}>{auth.error}</Text>:null}
-  {Gallery?<Gallery theme={theme} onClose={()=>setGallery(null)}/>:!auth.ready||!draftReady?<LoadingScreen theme={theme}/>:auth.session?<AccountScreen key={auth.session.user.id} theme={theme} api={api} userId={auth.session.user.id} decisionApi={decisionApi} accountApi={accountApi} moreApi={moreApi} settingsApi={settingsApi} foundationApi={foundationApi} onReauthenticate={auth.signIn} provider={auth.provider} onReauthenticateWithPassword={auth.reauthenticateWithPassword} pushTarget={push.target} dailyTarget={push.dailyTarget} reminderTarget={push.reminderTarget} returnSequence={returnSequence}
+  {Gallery?<Gallery theme={theme} onClose={()=>setGallery(null)}/>:!auth.ready||!draftReady||!iconsReady?<LoadingScreen theme={theme}/>:auth.session?<AccountScreen key={auth.session.user.id} theme={theme} api={api} userId={auth.session.user.id} decisionApi={decisionApi} accountApi={accountApi} moreApi={moreApi} settingsApi={settingsApi} foundationApi={foundationApi} onReauthenticate={auth.signIn} provider={auth.provider} onReauthenticateWithPassword={auth.reauthenticateWithPassword} pushTarget={push.target} dailyTarget={push.dailyTarget} reminderTarget={push.reminderTarget} returnSequence={returnSequence}
    userLabel={typeof auth.session.user.user_metadata?.full_name==='string'&&auth.session.user.user_metadata.full_name.trim()?auth.session.user.user_metadata.full_name.slice(0,120):'Your Nudge account'} previewAnswers={!draft?.claim||draft.claim.userId===auth.session.user.id?answers:{}}
-   previewQuestions={questions} onPreparePreviewClaim={preparePreviewClaim} onPreviewSaved={clearDraft} onSignOut={signOut}/>:<ScreenTransition identity={screen.kind==='question'?`preview-${screen.index}`:screen.kind==='intro'?'preview-intro':'preview-results'}><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={base.scroll} contentInsetAdjustmentBehavior="automatic">
+   previewQuestions={questions} onPreparePreviewClaim={preparePreviewClaim} onPreviewSaved={clearDraft} onSignOut={signOut}/>:<ScreenTransition identity={screen.kind==='question'?`preview-${screen.index}`:screen.kind==='intro'?'preview-intro':'preview-results'}><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={base.scroll} contentInsetAdjustmentBehavior="automatic">
    <View style={base.content}>
     {screen.kind==='intro'&&<>
      <Stagger index={0}><View style={base.introStage}><Image source={require('./assets/mark.png')} style={base.introMark} accessible={false}/></View></Stagger>
@@ -230,23 +221,20 @@ function NativePreview(){
    {question.allowedResponses.includes('skip')&&<View style={base.neutralChoice}><Action label="Skip" hint="Skip this question without adding a preference." theme={theme} onPress={()=>void commit({kind:'skip'})}/></View>}
   </View></View>}
   </View>
-  {opening&&<OpeningMotion key={returnSequence} ready={auth.ready&&draftReady} theme={theme} onComplete={closeOpening}/>}
-  {confetti&&<Confetti theme={theme} onDone={()=>setConfetti(false)}/>}
+  {opening&&<OpeningMotion key={returnSequence} ready={auth.ready&&draftReady&&iconsReady} theme={theme} onComplete={closeOpening}/>}
  </SafeAreaView></NativePushContext.Provider>;
 }
 export default function App(){return <SafeAreaProvider><MotionProvider><FeedbackProvider><NativePreview/></FeedbackProvider></MotionProvider></SafeAreaProvider>;}
 const base=StyleSheet.create({
  appSurface:{flex:1},
- brand:{flexDirection:'row',alignItems:'center',gap:layout.space.sm,flexShrink:1},mark:{width:28,height:28},
- scroll:{flexGrow:1,paddingHorizontal:layout.space.lg,paddingBottom:layout.space.xl},
+ scroll:{flexGrow:1,paddingHorizontal:layout.gutter,paddingBottom:layout.space.xl},
  content:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',gap:layout.space.md,paddingTop:layout.space.sm},
  answerList:{gap:layout.space.sm},neutralRow:{flexDirection:'row',flexWrap:'wrap',gap:layout.space.sm},neutralChoice:{flex:1,minWidth:96},
  introStage:{alignItems:'center',paddingVertical:layout.space.md},introMark:{width:72,height:72},
  previewFooter:{borderTopWidth:1,paddingHorizontal:layout.space.lg,paddingVertical:layout.space.sm},footerContent:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',gap:layout.space.sm,flexDirection:'row'},continueChoice:{flex:2},source:{gap:layout.space.xs,paddingTop:layout.space.sm},
 });
 function makeStyles(t:Theme){return StyleSheet.create({
- safe:{flex:1,backgroundColor:t.surface},header:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',alignItems:'center',paddingHorizontal:layout.space.lg,paddingVertical:layout.space.sm,gap:layout.space.sm},
- brandName:{...typography.brand,color:t.text,flexShrink:1},
+ safe:{flex:1,backgroundColor:t.surface},
  hero:{...typography.hero,color:t.text},
  intro:{...typography.intro,color:t.muted},question:{...typography.question,color:t.text},
  card:{backgroundColor:t.card,borderRadius:layout.radius.card,borderWidth:1,borderColor:t.line,padding:layout.space.lg,gap:layout.space.md},

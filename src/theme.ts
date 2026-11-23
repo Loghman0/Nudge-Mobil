@@ -16,8 +16,10 @@ export const themes={
   status:{pending:{dot:palette.lightOchre,surface:palette.darkOchre,text:palette.lightOchre},due:{dot:palette.lightBlue,surface:palette.deepBlue,text:palette.lightBlue},done:{dot:palette.lightGreen,surface:palette.darkGreen,text:palette.lightGreen},skipped:{dot:palette.soft,surface:palette.deepBlue,text:palette.soft},error:{dot:palette.lightRed,surface:palette.darkRed,text:palette.lightRed}}},
 };
 export type Theme=typeof themes.light;
-export const layout={space:{xs:4,sm:8,md:16,lg:24,xl:32,xxl:48},radius:{small:14,control:20,card:26,pill:999},target:48,choiceHeight:64,icon:24,maxWidth:560};
-export const motion={pressIn:65,pressOut:120,selection:220,shimmer:1200,screen:230,enter:240,exit:160,pressScale:0.97,disabledOpacity:0.45};
+export const layout={space:{xs:4,sm:8,md:16,lg:24,xl:32,xxl:48},radius:{small:14,control:20,card:26,pill:999},target:48,choiceHeight:64,icon:24,maxWidth:560,gutter:20,topBar:56};
+export const motion={pressIn:65,pressOut:120,selection:220,shimmer:1200,tab:200,screen:300,enter:240,exit:160,pressScale:0.97,disabledOpacity:0.45};
+/** The one easing curve for enters and navigation: cubic-bezier(0.2, 0, 0, 1). */
+export const easeStandard=[0.2,0,0,1] as const;
 export const elevation={task:'0 6px 20px rgba(44,40,35,0.10)',sheet:'0 -4px 24px rgba(44,40,35,0.14)'};
 // Derived from the existing Nudge screens; one ramp for preview and signed-in UI.
 export const typography={

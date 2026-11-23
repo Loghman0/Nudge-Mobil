@@ -12,9 +12,9 @@ import {type AuthProvider} from './auth-form';
 import {useFeedback} from './feedback';
 type Section='menu'|'basics'|'privacy'|'terms'|'checkins';
 type Danger='reset'|'history'|'delete';
-export interface AccountToolsProps{theme:Theme;api:AccountApi;onSignOut:()=>Promise<void>;onReauthenticate?:()=>Promise<void>;provider?:AuthProvider;onReauthenticateWithPassword?:(password:string)=>Promise<void>;onDataChanged?:()=>Promise<void>|void;onTermsAccepted?:()=>Promise<void>|void;onDecision?:(id:string)=>void;onExit?:()=>void;onPrivacyPage?:()=>void;onExitPage?:()=>void}
+export interface AccountToolsProps{theme:Theme;api:AccountApi;onSignOut:()=>Promise<void>;onReauthenticate?:()=>Promise<void>;provider?:AuthProvider;onReauthenticateWithPassword?:(password:string)=>Promise<void>;onDataChanged?:()=>Promise<void>|void;onTermsAccepted?:()=>Promise<void>|void;onDecision?:(id:string)=>void;onExit?:()=>void;onPrivacyPage?:()=>void;onExitPage?:()=>void;onHeader?:(header:{title:string;back:()=>void}|null)=>void}
 /** Renders within the Account tab's existing scroll container. */
-export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='other',onReauthenticateWithPassword,onDataChanged,onTermsAccepted,onDecision,onExit,onPrivacyPage,onExitPage}:AccountToolsProps){
+export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='other',onReauthenticateWithPassword,onDataChanged,onTermsAccepted,onDecision,onExit,onPrivacyPage,onExitPage,onHeader}:AccountToolsProps){
  const feedback=useFeedback();
  const [section,setSection]=useState<Section>('menu'),[data,setData]=useState<AccountSnapshot|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[uncertain,setUncertain]=useState(false),[reauth,setReauth]=useState(false),[openingGoogle,setOpeningGoogle]=useState(false),[reauthPassword,setReauthPassword]=useState(''),[reauthBusy,setReauthBusy]=useState(false);
  const [basics,setBasics]=useState<AccountBasics>({full_name:null,country:null,language:null,occupation:null}),[danger,setDanger]=useState<Danger|null>(null),[confirmation,setConfirmation]=useState(''),[eligible,setEligible]=useState(false),[accepted,setAccepted]=useState(false),[checkins,setCheckins]=useState<CheckIn[]>([]),[checksLoaded,setChecksLoaded]=useState(false),[checksPage,setChecksPage]=useState(0);
@@ -22,6 +22,11 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
  const disabled=busy||loading||uncertain;
  useEffect(()=>{mounted.current=true;try{const old=new File(Paths.cache,'nudge-export.json');if(old.exists)old.delete();}catch{/* Clear a legacy private export on the next app launch. */}void reload();return()=>{mounted.current=false;version.current++;};},[api]);
  useEffect(()=>{const listener=BackHandler.addEventListener('hardwareBackPress',()=>{if(busy)return true;if(danger){setDanger(null);setConfirmation('');return true;}if(section!=='menu'){setSection('menu');return true;}if(onExit){onExit();return true;}return false;});return()=>listener.remove();},[busy,danger,section,onExit]);
+ // The shell draws the back arrow, so it needs this section's title and the way back to the menu.
+ useEffect(()=>{
+  if(!onHeader)return;
+  onHeader(section==='menu'?null:{title:section==='basics'?'Edit profile':section==='privacy'?'Privacy & data':section==='terms'?'Terms':'Check-ins',back:()=>{setSection('menu');setDanger(null);}});
+ },[section,onHeader]);
  function report(reason:unknown){if(!mounted.current)return;setError(reason instanceof AccountApiError?reason.message:'Could not finish this account step. Reload before trying again.');setReauth(reason instanceof AccountApiError&&reason.code==='reauthenticate');}
  async function load(){const epoch=++version.current,result=await api.profile();if(!mounted.current||epoch!==version.current)return null;setData(result);setBasics({full_name:result.profile.full_name,country:result.profile.country,language:result.profile.language,occupation:result.profile.occupation});return result;}
  async function reload(){if(locked.current)return;locked.current=true;setLoading(true);setError('');setNotice('');try{await load();if(mounted.current){setUncertain(false);setDanger(null);setConfirmation('');setReauth(false);}}catch(reason){report(reason);}finally{locked.current=false;if(mounted.current)setLoading(false);}}
@@ -63,7 +68,6 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
  const keyword=danger==='reset'?'FORGET':danger==='history'?'DELETE HISTORY':'DELETE';
  const initials=(basics.full_name??'').trim().split(/\s+/).filter(Boolean).map(part=>part[0]).slice(0,2).join('').toUpperCase();
  return <View style={ui.stack}>
-  {section!=='menu'&&<Action label="Back to account" theme={theme} disabled={busy} onPress={()=>{setSection('menu');setDanger(null);}}/>}
   {loading&&<LoadingCard label="Loading account settings…" theme={theme}/>}
   {!!notice&&<StatusBanner theme={theme}>{notice}</StatusBanner>}
   {!!error&&<Card theme={theme}><StatusBanner theme={theme} tone="danger">{error}</StatusBanner>

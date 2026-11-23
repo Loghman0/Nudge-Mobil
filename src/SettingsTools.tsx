@@ -4,9 +4,9 @@ import {SettingsApi,SettingsApiError,SETTING_CATEGORIES,type SettingCategory,typ
 import type {Theme} from './theme';
 import {layout} from './theme';
 import {Action,Card,Copy,LoadingCard,ui} from './components/native-ui';
-export interface SettingsToolsProps{theme:Theme;api:SettingsApi;onApply?:(setting:SavedSetting,generation:number)=>void;onBack?:()=>void;backLabel?:string}
+export interface SettingsToolsProps{theme:Theme;api:SettingsApi;onApply?:(setting:SavedSetting,generation:number)=>void;onBack?:()=>void}
 function Field({label,value,onChange,max,theme,disabled,multiline=false}:{label:string;value:string;onChange:(value:string)=>void;max:number;theme:Theme;disabled:boolean;multiline?:boolean}){return <View style={ui.smallStack}><Copy theme={theme}>{label}</Copy><TextInput accessibilityLabel={label} editable={!disabled} value={value} onChangeText={onChange} maxLength={max} multiline={multiline} style={[ui.input,{color:theme.text,backgroundColor:theme.card,borderColor:theme.controlLine}]}/></View>;}
-export function SettingsTools({theme,api,onApply,onBack,backLabel='Back to tools'}:SettingsToolsProps){
+export function SettingsTools({theme,api,onApply,onBack}:SettingsToolsProps){
  const [state,setState]=useState<SettingsState|null>(null),[draft,setDraft]=useState<SettingDraft|null>(null),[deleting,setDeleting]=useState<SavedSetting|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[blocked,setBlocked]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[types,setTypes]=useState(false);
  const mounted=useRef(true),locked=useRef(false),epoch=useRef(0);
  const disabled=busy||loading||blocked;
@@ -25,8 +25,8 @@ export function SettingsTools({theme,api,onApply,onBack,backLabel='Back to tools
  function edit(row:SavedSetting){if(!state||disabled)return;setDraft({id:row.id,name:row.name,domain:row.domain,category:row.category,goal:row.goal,aliases:row.aliases.map(a=>({...a})),generation:state.generation});setTypes(false);setError('');}
  async function apply(row:SavedSetting){if(!state||disabled||!onApply)return;locked.current=true;setBusy(true);setError('');try{const current=await api.get(row.id,state.generation);if(mounted.current)onApply(current.setting,current.generation);}catch(reason){if(mounted.current){report(reason);setBlocked(true);}}finally{locked.current=false;if(mounted.current)setBusy(false);}}
  const patch=(next:Partial<SettingDraft>)=>{if(draft)setDraft({...draft,...next});};
- return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:layout.space.lg,gap:layout.space.md,width:'100%',maxWidth:layout.maxWidth,alignSelf:'center'}}>
-  {onBack&&<Action label={deleting?'Keep setting':draft?'Cancel editor':backLabel} theme={theme} disabled={busy} onPress={()=>{if(deleting)setDeleting(null);else if(draft)setDraft(null);else onBack();}}/>}<Copy kind="hero" theme={theme}>Saved comparison settings</Copy><Copy kind="muted" theme={theme}>Reuse a setting, goal and the meanings you entered. Review them again for each comparison.</Copy>
+ return <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{padding:layout.gutter,gap:layout.space.md,width:'100%',maxWidth:layout.maxWidth,alignSelf:'center'}}>
+  {(draft||deleting)&&<Action label={deleting?'Keep setting':'Cancel editor'} theme={theme} disabled={busy} onPress={()=>{if(deleting)setDeleting(null);else setDraft(null);}}/>}<Copy kind="muted" theme={theme}>Reuse a setting, goal and the meanings you entered. Review them again for each comparison.</Copy>
   {loading&&<LoadingCard label="Loading saved settings…" theme={theme}/>}{!!error&&<Copy theme={theme} live>{error}</Copy>}{!!notice&&<Copy theme={theme} live>{notice}</Copy>}
   {blocked&&<Copy kind="muted" theme={theme}>Reload ends this editor. An uncertain save may already be in the list; check before creating another.</Copy>}
   <Action label="Reload saved settings" theme={theme} disabled={busy||loading} onPress={()=>void reload()}/>

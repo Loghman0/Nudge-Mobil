@@ -1,25 +1,26 @@
-import {useEffect,useRef} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Animated,Dimensions,Easing,StyleSheet,View} from 'react-native';
 import {type Theme} from '../theme';
 import {useReducedMotion} from './motion';
 
 const PIECES=28;
-const {width,height}=Dimensions.get('window');
+const fall=1200;
 
-/** One celebratory burst for a first account; never loops, never blocks input. */
+/** One celebratory burst, clipped to the content area by its parent; never loops, never blocks input. */
 export function Confetti({theme,onDone}:{theme:Theme;onDone:()=>void}){
  const reduced=useReducedMotion();
  const clock=useRef(new Animated.Value(0)).current;
+ const [height,setHeight]=useState(Dimensions.get('window').height);
  useEffect(()=>{
   if(reduced){onDone();return;}
   clock.setValue(0);
-  const animation=Animated.timing(clock,{toValue:1,duration:1500,easing:Easing.out(Easing.quad),useNativeDriver:true,isInteraction:false});
+  const animation=Animated.timing(clock,{toValue:1,duration:fall,easing:Easing.out(Easing.quad),useNativeDriver:true,isInteraction:false});
   animation.start(({finished})=>{if(finished)onDone();});
   return()=>animation.stop();
  },[clock,reduced,onDone]);
  if(reduced)return null;
  const colors=[theme.accent,theme.success,'#e08a3c',theme.danger,'#a6bff0'];
- return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+ return <View pointerEvents="none" onLayout={event=>setHeight(event.nativeEvent.layout.height)} style={StyleSheet.absoluteFill}>
   {Array.from({length:PIECES},(_,i)=>{
    const delay=(i%7)*0.05;
    const left=((i*53)%94)+3;

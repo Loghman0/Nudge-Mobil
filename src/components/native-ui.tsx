@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {AccessibilityInfo,ActivityIndicator,Animated,Easing,KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions,type DimensionValue,type StyleProp,type ViewStyle} from 'react-native';
+import {AccessibilityInfo,ActivityIndicator,Animated,Easing,Image,KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions,type DimensionValue,type StyleProp,type ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {elevation,layout,motion,typography,type Theme} from '../theme';
@@ -39,6 +39,22 @@ export function NavigationRow({label,children,onPress,theme,disabled=false}:{lab
  </Pressable>;
 }
 export type StatusTone='pending'|'due'|'done'|'skipped'|'error';
+export type TopBarAction={icon:keyof typeof Ionicons.glyphMap;label:string;onPress:()=>void;disabled?:boolean;active?:boolean};
+export function IconButton({icon,label,theme,onPress,disabled=false,active=false}:{icon:keyof typeof Ionicons.glyphMap;label:string;theme:Theme;onPress:()=>void;disabled?:boolean;active?:boolean}){
+ const {play}=useFeedback(),[focused,setFocused]=useState(false);
+ return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled,selected:active}} disabled={disabled} hitSlop={8} onPress={()=>{play();onPress();}} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
+  style={({pressed})=>[ui.iconButton,{backgroundColor:pressed||active?theme.selection:'transparent',borderColor:focused?theme.text:'transparent',opacity:disabled?motion.disabledOpacity:1}]}>
+  <Ionicons accessible={false} name={icon} size={22} color={disabled?theme.muted:active?theme.accent:theme.text}/></Pressable>;
+}
+/** The one bar above every screen: back arrow or brand mark, page title, icon actions. */
+export function TopBar({theme,title,subtitle,onBack,actions}:{theme:Theme;title?:string;subtitle?:string;onBack?:()=>void;actions?:readonly TopBarAction[]}){
+ return <View style={[ui.topBar,{backgroundColor:theme.surface}]}>
+  {onBack?<IconButton icon="arrow-back" label="Back" theme={theme} onPress={onBack}/>:<Image accessible={false} source={require('../../assets/mark.png')} style={ui.brandMark}/>}
+  <View style={ui.topBarText}>{title?<Text accessibilityRole="header" numberOfLines={1} style={[typography.title,{color:theme.text}]}>{title}</Text>:<Text accessibilityRole="header" numberOfLines={1} style={[typography.brand,{color:theme.text}]}>Nudge</Text>}
+   {subtitle?<Text numberOfLines={1} style={[typography.caption,{color:theme.muted}]}>{subtitle}</Text>:null}</View>
+  {actions?.map(action=><IconButton key={action.label} icon={action.icon} label={action.label} theme={theme} disabled={action.disabled} active={action.active} onPress={action.onPress}/>)}
+ </View>;
+}
 export function StatusDot({tone,theme,size=8}:{tone:StatusTone;theme:Theme;size?:number}){
  return <View accessible={false} style={{width:size,height:size,borderRadius:size/2,backgroundColor:theme.status[tone].dot}}/>;
 }
@@ -137,6 +153,8 @@ export const ui=StyleSheet.create({
  navigationRow:{minHeight:layout.choiceHeight,paddingVertical:layout.space.md,paddingHorizontal:layout.space.sm,borderBottomWidth:1,flexDirection:'row',alignItems:'center',gap:layout.space.md},navigationContent:{flex:1,gap:layout.space.xs,justifyContent:'center'},chevron:{width:8,height:8,borderTopWidth:2,borderRightWidth:2,transform:[{rotate:'45deg'}],marginRight:layout.space.xs},
  actionSlot:{width:layout.icon,height:layout.icon,alignItems:'center',justifyContent:'center'},actionBusy:{position:'absolute',top:0,left:0,right:0,bottom:0,alignItems:'center',justifyContent:'center'},
  listRow:{minHeight:56,paddingVertical:layout.space.sm,flexDirection:'row',alignItems:'center',gap:layout.space.md},rowIcon:{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center'},rowContent:{flex:1,gap:2},
+ topBar:{minHeight:layout.topBar,flexDirection:'row',alignItems:'center',gap:layout.space.xs,paddingHorizontal:layout.gutter},topBarText:{flex:1,justifyContent:'center',paddingHorizontal:layout.space.xs},brandMark:{width:layout.icon,height:layout.icon},
+ iconButton:{width:40,height:40,borderRadius:layout.radius.pill,borderWidth:1,alignItems:'center',justifyContent:'center'},
  statusPill:{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:layout.space.sm,paddingVertical:2,borderRadius:layout.radius.pill},
  toggleTrack:{width:48,height:28,borderRadius:14,borderWidth:1,padding:2,justifyContent:'center'},toggleKnob:{width:22,height:22,borderRadius:11,borderWidth:1,alignItems:'center',justifyContent:'center'},
  copy:typography.body,title:typography.title,hero:typography.hero,

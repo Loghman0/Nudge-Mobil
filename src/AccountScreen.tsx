@@ -7,7 +7,9 @@ import {previewAnswerList,type PreviewAnswers} from './preview';
 import {useNetwork} from './use-network';
 import type {DiscoveryQuestion} from './core/types';
 import {layout,type Theme} from './theme';
-import {Action,Card,Copy,ListRow,LoadingCard,StatusBanner,ui} from './components/native-ui';
+import {Action,Card,Copy,ListRow,LoadingCard,StatusBanner,TopBar,ui,type TopBarAction} from './components/native-ui';
+import {Confetti} from './components/Confetti';
+import {secureStorage} from './secure-storage';
 import {ProfilePanel} from './components/ProfilePanel';
 import {QuestionInput} from './components/QuestionInput';
 import {TopicSheet} from './components/TopicSheet';
@@ -62,6 +64,9 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
  const [showPreview,setShowPreview]=useState(true),[confirmDiscard,setConfirmDiscard]=useState(false),[confirmSignOut,setConfirmSignOut]=useState(false);
  const [previewSave,setPreviewSave]=useState<'idle'|'saving'|'failed'>('idle'),[previewError,setPreviewError]=useState('');
  const [refreshRequired,setRefreshRequired]=useState(false);
+ const [toolsHeader,setToolsHeader]=useState<{title:string;back:()=>void}|null>(null),[celebrate,setCelebrate]=useState(false),[checksDue,setChecksDue]=useState(false);
+ const celebratedDay=useRef<string|null>(null);
+ const onToolsHeader=useCallback((header:{title:string;back:()=>void}|null)=>setToolsHeader(header),[]);
 
  const handledDaily=useRef<string|null>(null);
  const handledReminder=useRef<string|null>(null);
@@ -150,7 +155,30 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
   setMode('light');
   setQuestionError('');
  },[returnSequence,busy,loading,dailyTarget,pushTarget,reminderTarget,retryJob,refreshRequired]);
- useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false});},[tab]);
+ useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false});if(tab!=='account')setToolsHeader(null);},[tab]);
+ // One quiet read per load: the You tab only needs to know whether a check-in is waiting.
+ useEffect(()=>{
+  if(!profile?.available||loading)return;
+  let active=true;
+  void accountApi.checkins().then(result=>{if(active)setChecksDue(result.checkins.some(check=>!check.read_at));}).catch(()=>{});
+  return()=>{active=false;};
+ },[profile?.available,loading,accountApi]);
+ /** Confetti only for the first answer saved today, and only inside the content area. */
+ async function celebrateFirstAnswer(){
+  const day=new Date().toDateString();
+  if(celebratedDay.current===day)return;
+  celebratedDay.current=day;
+  const key='nudge.celebrated.v1.'+userId;
+  const stored=await secureStorage.getItem(key).catch(()=>null);
+  if(stored===day||!mounted.current)return;
+  await secureStorage.setItem(key,day).catch(()=>{});
+  if(mounted.current)setCelebrate(true);
+ }
+ const subScreen=tab==='recent'||tab==='about'||tab==='tools'||tab==='account'||tab==='privacy'||tab==='exit';
+ const barTitle=tab==='today'?'Today':tab==='you'?'You':tab==='recent'?'Your answers':tab==='about'?'Your reflections':tab==='tools'?(toolPage==='foundation'?'Earlier preferences':'Tools & data'):tab==='account'?(toolsHeader?.title??'Account & settings'):tab==='privacy'?'Privacy policy':'Pause or delete';
+ const barBack=tab==='today'||tab==='you'?undefined:tab==='tools'?(toolPage==='foundation'?()=>setToolPage('home'):()=>setTab('you')):tab==='account'?(toolsHeader?.back??(()=>setTab('you'))):()=>setTab('you');
+ const barActions:readonly TopBarAction[]|undefined=tab==='today'?[{icon:'happy-outline',label:mood?`Mood and topic, ${DISCOVERY_MOODS.find(item=>item.id===mood)!.label} chosen`:'Mood and topic',active:!!mood,disabled,onPress:()=>setShowTopics(true)}]:undefined;
+ const tabDots={today:!!(profile?.available&&next?.question&&!next.answered),you:checksDue};
  useEffect(()=>{const listener=BackHandler.addEventListener('hardwareBackPress',()=>{
   if(showTopics){setShowTopics(false);return true;}
   if(tab==='account'&&confirmSignOut){setConfirmSignOut(false);return true;}
@@ -224,6 +252,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
   void perform({run:()=>api.answer(input),done:()=>{
    setNext(current=>current?{...current,answered:true}:current);setValue(null);setQuestionError('');
    counts.current={sessionAnswers:counts.current.sessionAnswers+1,consecutiveSkips:response.kind==='skip'?counts.current.consecutiveSkips+1:0};
+   if(response.kind!=='skip')void celebrateFirstAnswer();
   },label:response.kind==='skip'?'Question skipped.':'Answer saved.'});
  }
  /** Keeps the answers given before sign-in. It runs once and retries on request. */
@@ -298,8 +327,8 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
  },[pushTarget,busy,loading]);
  async function privacyChanged(){await onPreviewSaved();setNext(null);setValue(null);setRetryJob(null);initialQuestion.current=false;await reload();}
  const bottomTab:BottomTab=tab==='today'?'today':tab==='decide'?(decisionTarget.mode==='journal'?'journal':'decide'):'you';
- return <View style={styles.shell}><ScreenTransition identity={tab}>
-  {!online?<ScrollView contentContainerStyle={styles.scroll}><View style={styles.content}><OfflinePage theme={theme} onRetry={()=>void reload()}/></View></ScrollView>:tab==='decide'?<DecisionScreen key={decisionTarget.key} theme={theme} api={decisionApi} settingsApi={settingsApi} userId={userId} sessionMood={mood} onMoodChange={chooseMood} initialMode={decisionTarget.mode} initialDecisionId={decisionTarget.id} onExit={()=>setTab('today')}/>:tab==='tools'?toolPage==='foundation'?<FoundationTools theme={theme} api={foundationApi} onBack={()=>setToolPage('home')} onSaved={()=>void refresh().catch(report)}/>:<MoreTools theme={theme} api={moreApi} userId={userId} onOpenDecision={id=>openDecision('journal',id)} onFoundation={()=>setToolPage('foundation')} onExit={()=>setTab('you')}/>:<ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
+ return <View style={styles.shell}><View style={styles.region}><ScreenTransition identity={subScreen?`${tab}/${toolsHeader?.title??''}`:tab} mode={subScreen?'push':'fade'}>
+  {!online?<View style={styles.page}><TopBar theme={theme}/><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}><View style={styles.content}><OfflinePage theme={theme} onRetry={()=>void reload()}/></View></ScrollView></View>:tab==='decide'?<DecisionScreen key={decisionTarget.key} theme={theme} api={decisionApi} settingsApi={settingsApi} userId={userId} sessionMood={mood} onMoodChange={chooseMood} initialMode={decisionTarget.mode} initialDecisionId={decisionTarget.id} onExit={()=>setTab('today')}/>:tab==='tools'?<View style={styles.page}><TopBar theme={theme} title={barTitle} onBack={barBack}/>{toolPage==='foundation'?<FoundationTools theme={theme} api={foundationApi} onBack={()=>setToolPage('home')} onSaved={()=>void refresh().catch(report)}/>:<MoreTools theme={theme} api={moreApi} userId={userId} onOpenDecision={id=>openDecision('journal',id)} onFoundation={()=>setToolPage('foundation')} onExit={()=>setTab('you')}/>}</View>:<View style={styles.page}><TopBar theme={theme} title={barTitle} onBack={barBack} actions={barActions}/><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
    <View style={styles.content}>
     {!!notice&&<Card theme={theme}><StatusBanner theme={theme}>{notice}</StatusBanner>{refreshRequired&&<Action label="Refresh saved answers" theme={theme} disabled={busy||loading} onPress={()=>void reload()}/>}</Card>}
     {!!error&&!fatal&&<Card theme={theme}><StatusBanner theme={theme} tone="danger">{error}</StatusBanner>
@@ -319,7 +348,6 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
      {confirmDiscard&&<View style={ui.stack}><Copy theme={theme}>Clear these unsaved answers from this device? Your account stays as it is.</Copy><Action label="Clear them" theme={theme} disabled={disabled} onPress={()=>void discardPreview()}/><Action label="Keep them" theme={theme} disabled={disabled} onPress={()=>setConfirmDiscard(false)}/></View>}
     </Card>}
     {tab==='today'&&profile?.available&&!previewNeedsSave&&<View style={ui.smallStack}>
-     <View style={ui.row}><View style={{flexGrow:1,justifyContent:'center'}}><Copy theme={theme} kind="hero">Today</Copy></View><Action label={mood?`Mood: ${DISCOVERY_MOODS.find(item=>item.id===mood)!.label}`:'Mood & topic'} hint="Choose a mood, pace or topic for your next question." theme={theme} disabled={disabled} onPress={()=>setShowTopics(true)}/></View>
      {busy&&!next&&<LoadingCard label="Finding your question…" theme={theme}/>}
      {next?.question&&<Card theme={theme} variant="task">
       <Copy theme={theme} kind="muted">{discoveryDomainLabel(next.question.domain)}</Copy>
@@ -339,15 +367,14 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
      onFeedback={(insightId,feedback)=>{const input={requestId:randomUUID(),expectedGeneration:profile.generation,insightId,feedback};return disabled?Promise.resolve(false):perform({run:()=>api.feedback(input),done:()=>{},label:'Reflection updated.'});}}
      onSettings={settings=>disabled?Promise.resolve(false):perform({run:()=>api.settings({...settings,expectedGeneration:profile.generation}),done:()=>{setNext(null);initialQuestion.current=false;},label:'Question preferences saved.'})}
      onToday={()=>setTab('today')} onExit={()=>setTab('you')}/>}
-    {tab==='account'&&<View style={ui.stack}><Copy theme={theme} kind="hero">Your account</Copy><Copy theme={theme}>{userLabel}</Copy>
-     <AccountTools theme={theme} api={accountApi} onSignOut={onSignOut} onReauthenticate={onReauthenticate} provider={provider} onReauthenticateWithPassword={onReauthenticateWithPassword} onDataChanged={privacyChanged} onTermsAccepted={reload} onDecision={id=>openDecision('journal',id)} onExit={()=>setTab('you')} onPrivacyPage={()=>setTab('privacy')} onExitPage={()=>setTab('exit')}/>
+    {tab==='account'&&<View style={ui.stack}><Copy theme={theme} kind="muted">{userLabel}</Copy>
+     <AccountTools theme={theme} api={accountApi} onHeader={onToolsHeader} onSignOut={onSignOut} onReauthenticate={onReauthenticate} provider={provider} onReauthenticateWithPassword={onReauthenticateWithPassword} onDataChanged={privacyChanged} onTermsAccepted={reload} onDecision={id=>openDecision('journal',id)} onExit={()=>setTab('you')} onPrivacyPage={()=>setTab('privacy')} onExitPage={()=>setTab('exit')}/>
      <Action label="Sign out" theme={theme} disabled={busy||loading} onPress={()=>setConfirmSignOut(true)}/>
      {confirmSignOut&&<Card theme={theme}><Copy theme={theme}>Sign out on this device? Your saved answers stay in your account.</Copy><Action label="Sign out of this device" theme={theme} primary disabled={busy} onPress={()=>void signOut()}/><Action label="Stay signed in" theme={theme} disabled={busy} onPress={()=>setConfirmSignOut(false)}/></Card>}
     </View>}
     {tab==='privacy'&&<PrivacyPolicy theme={theme}/>}
     {tab==='exit'&&<DeleteAccount theme={theme} busy={busy} onRecordReasons={async(reasons,kind)=>{await accountApi.recordExitReasons(reasons,kind);}} onPause={()=>signOut()} onDelete={()=>deleteWithReauth()}/>}
     {tab==='you'&&<View style={ui.stack}>
-     <Copy theme={theme} kind="hero">You</Copy>
      <Copy theme={theme} kind="muted">{userLabel}</Copy>
      <ListRow divider icon="sparkles-outline" label="Your reflections" description="What Nudge has noticed, plus your question preferences." theme={theme} onPress={()=>setTab('about')}/>
      <ListRow divider icon="reader-outline" label="Your answers" description="Review, correct or remove anything you saved." theme={theme} onPress={()=>setTab('recent')}/>
@@ -358,15 +385,17 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
     </View>}
     </>}
    </View>
-  </ScrollView>}
+  </ScrollView></View>}
   {tab==='today'&&!previewNeedsSave&&next?.question&&!next.answered&&<View style={[styles.answerFooter,{backgroundColor:theme.surface,borderColor:theme.line}]}><View style={styles.answerFooterContent}>
    {['ranking','text'].includes(next.question.format)&&<View style={{flex:2}}><Action label="Save answer" theme={theme} primary disabled={disabled||!value} onPress={()=>saveAnswer()}/></View>}
    {next.question.allowedResponses.includes('skip')&&<View style={{flex:1}}><Action label="Skip" hint="Skip without adding a preference." theme={theme} disabled={disabled} onPress={()=>saveAnswer({kind:'skip'})}/></View>}
   </View></View>}
   </ScreenTransition>
+  {celebrate&&<Confetti theme={theme} onDone={()=>setCelebrate(false)}/>}
+  </View>
   {profile&&<TopicSheet visible={showTopics} topic={topic} mode={mode} mood={mood} profile={profile} theme={theme} disabled={disabled} onClose={()=>setShowTopics(false)} onApply={applyQuestionSettings}/>}
-  <BottomTabBar value={bottomTab} theme={theme} onChange={next=>{if(next==='today')setTab('today');else if(next==='decide')openDecision('compare');else if(next==='journal')openDecision('journal');else setTab('you');}}/>
+  <BottomTabBar value={bottomTab} dots={tabDots} theme={theme} onChange={next=>{if(next==='today')setTab('today');else if(next==='decide')openDecision('compare');else if(next==='journal')openDecision('journal');else setTab('you');}}/>
   {profile?.available&&<AnswerMilestone userId={userId} count={new Set(profile.answers.filter(answer=>answer.response.kind!=='skip').map(answer=>answer.questionId)).size} theme={theme}/>}
  </View>;
 }
-const styles=StyleSheet.create({shell:{flex:1},scroll:{flexGrow:1,padding:layout.space.md,paddingTop:layout.space.sm,paddingBottom:layout.space.md},content:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',gap:layout.space.md},answerFooter:{borderTopWidth:1,paddingHorizontal:layout.space.lg,paddingVertical:layout.space.sm},answerFooterContent:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',flexDirection:'row',gap:layout.space.sm}});
+const styles=StyleSheet.create({shell:{flex:1},region:{flex:1},page:{flex:1},scroll:{flexGrow:1,paddingHorizontal:layout.gutter,paddingTop:layout.space.sm,paddingBottom:layout.space.md},content:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',gap:layout.space.md},answerFooter:{borderTopWidth:1,paddingHorizontal:layout.gutter,paddingVertical:layout.space.sm},answerFooterContent:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',flexDirection:'row',gap:layout.space.sm}});
