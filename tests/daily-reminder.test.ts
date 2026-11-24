@@ -28,8 +28,10 @@ describe('daily reminder settings',()=>{
   assert.equal(localReminderQuestion(dailyReminderContent().data),null);
   assert.equal(localReminderQuestion({kind:'daily_reminder',questionId:'Rest Break',questionVersion:'2'}),null);
   assert.equal(localReminderQuestion({kind:'daily_reminder',questionId:'rest-break',questionVersion:'0'}),null);
-  const long=dailyReminderContent({...question,prompt:'x'.repeat(200)});
-  assert.ok(long.body.length<=140);
+  const long=dailyReminderContent({...question,prompt:'x'.repeat(200)},'A tiny question walked in');
+  assert.equal(long.body,'x'.repeat(200));
+  assert.equal(long.title,'A tiny question walked in');
+  assert.equal(long.categoryIdentifier,'daily_question');
  });
 });
 describe('daily reminder plan',()=>{

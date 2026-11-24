@@ -29,10 +29,13 @@ export function planDailyReminders(settings:DailyReminderSettings,now:number,rng
  return slots;
 }
 export interface DailyReminderQuestion{id:string;version:number;prompt:string}
-/** The reminder carries the day's question so tapping it opens exactly that question. */
-export function dailyReminderContent(question?:DailyReminderQuestion){
- const body=question?question.prompt:'Your daily question is ready when you are.';
- return {title:'Nudge',body:body.length>140?`${body.slice(0,137)}…`:body,data:{kind:'daily_reminder',...(question?{questionId:question.id,questionVersion:String(question.version)}:{})}};
+/**
+ * The reminder carries the day's question so tapping it opens exactly that question.
+ * The body is the full prompt; Android expands it with BigText when the shade is open.
+ */
+export function dailyReminderContent(question?:DailyReminderQuestion,title='Nudge'){
+ const body=question?question.prompt:'A question is waiting in Nudge.';
+ return {title,body,categoryIdentifier:'daily_question',data:{kind:'daily_reminder',...(question?{questionId:question.id,questionVersion:String(question.version)}:{})}};
 }
 export function localReminderQuestion(data:unknown):{questionId:string;questionVersion:number}|null{
  if(!record(data)||data.kind!=='daily_reminder')return null;

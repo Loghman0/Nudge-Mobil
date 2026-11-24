@@ -5,7 +5,7 @@ import * as Crypto from 'expo-crypto';
 import {secureStorage} from './secure-storage';
 import {MoreApi,MoreApiError} from './more-api';
 import {PushRegistrationRepository,notificationDecision,notificationQuestion,type DailyNotificationQuestion,type PushPreferences,type PushRegistration,type PushSettings} from './push-registration';
-import {pushPromptKey,requestPushPermission,shouldAskPushOnce} from './push-permission';
+import {pushAnsweredKey,pushPromptKey,requestPushPermission,shouldAskPushOnce} from './push-permission';
 import {DAILY_REMINDER_KEY,DEFAULT_DAILY_REMINDER,parseDailyReminderSettings,type DailyReminderSettings} from './daily-reminder';
 import {applyDailyReminders,cancelDailyReminders} from './daily-reminder-scheduler';
 import {localReminderQuestion} from './daily-reminder';
@@ -13,6 +13,16 @@ import catalog from './core/questions.json';
 import {useNetwork} from './use-network';
 
 const SERVER_DAILY_RETIRED_KEY='nudge.daily.server-retired.v1';
+const PENDING_DAILY_KEY='nudge.daily.pending.v1';
+function pendingDailyQuestion(raw:string|null):DailyNotificationQuestion|null{
+ if(!raw)return null;
+ try{
+  const value:unknown=JSON.parse(raw);
+  if(!value||typeof value!=='object')return null;
+  const record=value as Record<string,unknown>;
+  return typeof record.questionId==='string'&&Number.isInteger(record.questionVersion)&&Number(record.questionVersion)>0?{questionId:record.questionId,questionVersion:Number(record.questionVersion)}:null;
+ }catch{return null;}
+}
 const repository=new PushRegistrationRepository(secureStorage,async()=>({installationId:Crypto.randomUUID(),secret:Array.from(await Crypto.getRandomBytesAsync(32),v=>v.toString(16).padStart(2,'0')).join('')}));
 let nativeWork:Promise<unknown>=Promise.resolve();
 function serialNative<T>(run:()=>Promise<T>){const next=nativeWork.catch(()=>{}).then(run);nativeWork=next;return next;}
@@ -59,7 +69,15 @@ export function useNativePush(userId:string|null,api:MoreApi,authReady:boolean){
     const intent=await repository.prepare(owner,{enabled:false});await api.pushDevice(intent).then(receipt=>repository.confirm(owner,receipt));await bounded(serialNative(cleanupNative)).catch(()=>{});local=(await repository.read())!;
    }
    const fresh=await repository.read();if(fresh?.epoch!==local.epoch||operation.current!==null)return;
-   if(valid(owner,stamp)){setRegistration(local);setConfigured(state.configured);setPermission(os.status);setReady(true);setActivation(value=>value+1);setError('');if(local.ownerId===owner&&local.desired&&!local.pending&&state.configured&&os.status==='granted'&&state.device?.enabled&&Date.parse(state.device.expires_at)<Date.now()+7*86400000)setRenewal(value=>value+1);}
+   if(valid(owner,stamp)){
+    setRegistration(local);setConfigured(state.configured);setPermission(os.status);setReady(true);setActivation(value=>value+1);setError('');if(local.ownerId===owner&&local.desired&&!local.pending&&state.configured&&os.status==='granted'&&state.device?.enabled&&Date.parse(state.device.expires_at)<Date.now()+7*86400000)setRenewal(value=>value+1);
+    // A question tapped before sign-in is picked up here, once an account exists.
+    const pending=pendingDailyQuestion(await secureStorage.getItem(PENDING_DAILY_KEY).catch(()=>null));
+    if(pending&&valid(owner,stamp)){
+     await secureStorage.removeItem(PENDING_DAILY_KEY).catch(()=>{});
+     setDailyTarget({question:pending,key:`pending-${pending.questionId}-${stamp}`,ownerId:owner});
+    }
+   }
   }catch(e){if(valid(owner,stamp)){setError(message(e));setReady(true);setPromptSettled(true);}}
  }
  useEffect(()=>{
@@ -69,12 +87,14 @@ export function useNativePush(userId:string|null,api:MoreApi,authReady:boolean){
  },[userId,api,authReady]);
  useEffect(()=>{if(reconnectTick>0&&authReady)void load();},[reconnectTick,authReady]);
  useEffect(()=>{
-  Notifications.setNotificationHandler({handleNotification:async(notification)=>{const data=notification.request.content.data;const localReminder=!!data&&typeof data==='object'&&(data as Record<string,unknown>).kind==='daily_reminder'&&!!active.current;const matches=(!!(notificationDecision(data,active.current)||notificationQuestion(data,active.current))&&desired.current)||localReminder;return {shouldShowBanner:matches,shouldShowList:matches,shouldPlaySound:false,shouldSetBadge:false};}});
+  Notifications.setNotificationHandler({handleNotification:async(notification)=>{const data=notification.request.content.data;const localReminder=!!data&&typeof data==='object'&&(data as Record<string,unknown>).kind==='daily_reminder'&&!!active.current;const devTest=__DEV__&&!!data&&typeof data==='object'&&(data as Record<string,unknown>).devTest===true;const matches=devTest||((!!(notificationDecision(data,active.current)||notificationQuestion(data,active.current))&&desired.current)||localReminder);return {shouldShowBanner:matches,shouldShowList:matches,shouldPlaySound:false,shouldSetBadge:false};}});
   function open(response:Notifications.NotificationResponse|null){
    if(!authReady||!response||active.current!==userId||!mounted.current)return;const data=response.notification.request.content.data,id=notificationDecision(data,userId),key=response.notification.request.identifier;
    const question=notificationQuestion(data,userId);
    const localReminder=!!data&&typeof data==='object'&&(data as Record<string,unknown>).kind==='daily_reminder';
    const localQuestion=localReminder?localReminderQuestion(data):null;
+   // Signed out: keep the tapped question so sign-in can continue straight to it.
+   if(!userId&&localQuestion)void secureStorage.setItem(PENDING_DAILY_KEY,JSON.stringify(localQuestion)).catch(()=>{});
    if(userId&&handled.current!==key&&(id||question||localReminder)){
     handled.current=key;setSettingsVisible(false);
     if(localReminder){setTarget(null);if(localQuestion){setReminderTarget(null);setDailyTarget({question:localQuestion,key,ownerId:userId});}else{setDailyTarget(null);setReminderTarget({key,ownerId:userId});}setReminderTick(value=>value+1);}
@@ -143,7 +163,7 @@ export function useNativePush(userId:string|null,api:MoreApi,authReady:boolean){
     const current=()=>!cancelled&&valid(owner,stamp);
     const permission=await requestPushPermission({
      current,
-     read:()=>bounded(serialNative(async()=>{if(!current())return {status:'undetermined'};await Notifications.setNotificationChannelAsync('checkins',{name:'Check-ins',importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE});return Notifications.getPermissionsAsync();})),
+     read:()=>bounded(serialNative(async()=>{if(!current())return {status:'undetermined'};await Notifications.setNotificationChannelAsync('check_ins',{name:'Check-ins',importance:Notifications.AndroidImportance.LOW,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE});return Notifications.getPermissionsAsync();})),
      request:()=>serialNative(async()=>{
       if(!current()||permissionRequestPending.current)return {status:'undetermined'};
       permissionRequestPending.current=true;
@@ -174,7 +194,7 @@ export function useNativePush(userId:string|null,api:MoreApi,authReady:boolean){
    const permission=await requestPushPermission({
     current:()=>valid(owner,stamp),
     read:()=>bounded(serialNative(async()=>{
-     await Notifications.setNotificationChannelAsync('checkins',{name:'Check-ins',importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE});
+     await Notifications.setNotificationChannelAsync('check_ins',{name:'Check-ins',importance:Notifications.AndroidImportance.LOW,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE});
      return Notifications.getPermissionsAsync();
     })),
     request:()=>serialNative(async()=>{
@@ -206,19 +226,39 @@ export function useNativePush(userId:string|null,api:MoreApi,authReady:boolean){
  }
  function endSignOut(){if(active.current===userId){signingOut.current=false;if(mounted.current)setBusy(false);}}
  useEffect(()=>{if(renewal&&ready&&configured&&registration?.ownerId===userId&&registration.desired&&!registration.pending)void enable({timeZone:deviceZone(),quietStart:0,quietEnd:0},false);},[renewal]);
- // Ask anonymously once per installation and once per signed-in account.
- // but never reopens a denied permission dialog. Android settings remain authoritative.
+ /**
+  * Called once the first answer is really saved. This is the only automatic entry point
+  * for POST_NOTIFICATIONS; launch never asks, and a denied dialog is never reopened.
+  */
+ async function requestAfterAnswer(){
+  if(!userId||Platform.OS!=='android'||operation.current!==null||signingOut.current)return;
+  const owner=userId,stamp=version.current;
+  await secureStorage.setItem(pushAnsweredKey(owner),'yes').catch(()=>{});
+  automaticAttempt.current='';
+  if(!ready||busy||!configured)return;
+  try{
+   const os=await Notifications.getPermissionsAsync();
+   if(!valid(owner,stamp)||os.status==='granted'||os.canAskAgain===false)return;
+   const seen=await secureStorage.getItem(pushPromptKey(owner));
+   if(!valid(owner,stamp)||!shouldAskPushOnce(os,seen==='seen'))return;
+   await enable({timeZone:deviceZone(),quietStart:0,quietEnd:0},true);
+  }catch(e){if(valid(owner,stamp))setError(message(e));}
+  finally{if(valid(owner,stamp))setPromptSettled(true);}
+ }
+ // Repair an existing enrollment on launch, but only ask for permission after an answer.
  useEffect(()=>{
   if(!authReady||!ready||busy||Platform.OS!=='android'||AppState.currentState!=='active')return;
   const attempt=(userId??'signed-out')+':'+activation;if(automaticAttempt.current===attempt)return;automaticAttempt.current=attempt;
   const owner=userId,stamp=version.current;
+  if(!owner){setPromptSettled(true);return;}
   void (async()=>{
    try{
+    const answered=await secureStorage.getItem(pushAnsweredKey(owner));if(!valid(owner,stamp))return;
+    if(answered!=='yes'){setPromptSettled(true);return;}
     const seen=await secureStorage.getItem(pushPromptKey(owner));if(!valid(owner,stamp))return;
     const os=await Notifications.getPermissionsAsync();if(!valid(owner,stamp))return;
     const ask=shouldAskPushOnce(os,seen==='seen');
     if(!valid(owner,stamp))return;
-    if(!owner){if(ask)await enable({timeZone:deviceZone(),quietStart:0,quietEnd:0});return;}
     if(!configured)return;
     if(!ask&&os.status!=='granted')return;
     const local=await repository.read();if(!valid(owner,stamp))return;
@@ -238,7 +278,7 @@ export function useNativePush(userId:string|null,api:MoreApi,authReady:boolean){
    void repository.read().then(local=>{if(local?.ownerId===userId&&local.desired&&active.current===userId)void action(()=>submit({enabled:true,token:token.data as string,timeZone:deviceZone(),quietStart:0,quietEnd:0}));}).catch(()=>{});
   });return()=>listener.remove();
  },[userId,api]);
- return {registration,configured,ready,busy,error,permission,promptSettled,settingsVisible,target:target?.ownerId===userId?target:null,dailyTarget:dailyTarget?.ownerId===userId?dailyTarget:null,reminderTarget:reminderTarget?.ownerId===userId?reminderTarget:null,reminder,saveReminder,enable,disable,retry,beforeSignOut,endSignOut,reload:load,openSettings:()=>setSettingsVisible(true),closeSettings:()=>{if(!busy)setSettingsVisible(false);}};
+ return {registration,configured,ready,busy,error,permission,promptSettled,settingsVisible,target:target?.ownerId===userId?target:null,dailyTarget:dailyTarget?.ownerId===userId?dailyTarget:null,reminderTarget:reminderTarget?.ownerId===userId?reminderTarget:null,reminder,saveReminder,enable,disable,retry,requestAfterAnswer,beforeSignOut,endSignOut,reload:load,openSettings:()=>setSettingsVisible(true),closeSettings:()=>{if(!busy)setSettingsVisible(false);}};
 }
 export type NativePushControls=ReturnType<typeof useNativePush>;
 export const NativePushContext=createContext<NativePushControls|null>(null);

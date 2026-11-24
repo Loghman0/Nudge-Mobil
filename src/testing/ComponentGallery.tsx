@@ -13,6 +13,8 @@ import {GoogleButton} from '../components/GoogleButton';
 import {NavigationDrawer,type NativePage} from '../components/NavigationDrawer';
 import {onboardingPool,type DiscoveryResponse} from '../preview';
 import {useFeedback} from '../feedback';
+import * as Notifications from 'expo-notifications';
+import {notificationCopy} from '../notification-copy';
 
 // Synthetic transports are isolated behind the development-only gallery import.
 const noteApi=new MoreApi({baseUrl:'https://nudge.test',accessToken:async()=>'synthetic-gallery',fetch:async(url,init)=>new Response(JSON.stringify(String(url).endsWith('/recap')?{text:'You recorded three completed decisions, two about food and one about work. Two outcomes were rated, with an average of four out of five. These are recorded outcomes, not a prediction.',sampleSize:3,sampled:false,windowStart:'2026-10-11T12:00:00Z',asOf:'2026-11-10T12:00:00Z'}:String(url).endsWith('/extract')?{draft:{generation:0,suggestions:[{kind:'habit',content:'I read every evening.'},{kind:'goal',content:'I want to run five kilometers.'}]}}:{saved:JSON.parse(String(init?.body)).memories.length}),{status:200,headers:{'Content-Type':'application/json'}})});
@@ -25,6 +27,18 @@ export function ComponentGallery({theme,onClose}:{theme:Theme;onClose:()=>void})
  const [sound,setSound]=useState(true),[quietHours,setQuietHours]=useState(false),[demoBusy,setDemoBusy]=useState(false);
  const {play,success}=useFeedback();
  const scroll=useRef<ScrollViewInstance>(null);
+ async function sendTestNotification(){
+  try{
+   let permission=await Notifications.getPermissionsAsync();
+   if(permission.status!=='granted')permission=await Notifications.requestPermissionsAsync();
+   if(permission.status!=='granted'){setNotice('Allow notifications in Android settings to test them.');return;}
+   await Notifications.setNotificationChannelAsync('daily_question',{name:'Daily question',importance:Notifications.AndroidImportance.DEFAULT,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE});
+   await Notifications.setNotificationCategoryAsync('daily_question',[{identifier:'answer',buttonTitle:'Answer',options:{opensAppToForeground:true}}]).catch(()=>{});
+   const question=onboardingPool[0],copy=notificationCopy({id:question.id,prompt:question.prompt},new Date());
+   await Notifications.scheduleNotificationAsync({content:{title:copy.title,body:copy.body,categoryIdentifier:'daily_question',data:{kind:'daily_reminder',devTest:true,questionId:question.id,questionVersion:String(question.version)}},trigger:{type:Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,seconds:2,channelId:'daily_question'}});
+   setNotice('Test notification arrives in 2 seconds.');
+  }catch{setNotice('Could not schedule the test notification.');}
+ }
  useEffect(()=>{const listener=BackHandler.addEventListener('hardwareBackPress',()=>{if(busy)return true;if(page!=='controls'){setPage('controls');return true;}onClose();return true;});return()=>listener.remove();},[onClose,page,busy]);
  useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false});setNotice('');},[page]);
  return <View style={{flex:1}}><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:layout.gutter,paddingVertical:layout.space.md,gap:layout.space.lg,maxWidth:layout.maxWidth,width:'100%',alignSelf:'center'}}>
@@ -56,6 +70,7 @@ export function ComponentGallery({theme,onClose}:{theme:Theme;onClose:()=>void})
    <View style={ui.stack}><Copy theme={theme} kind="title">Status</Copy><View style={ui.row}><StatusPill tone="pending" theme={theme}>Pending</StatusPill><StatusPill tone="due" theme={theme}>Due</StatusPill><StatusPill tone="done" theme={theme}>Done</StatusPill><StatusPill tone="skipped" theme={theme}>Skipped</StatusPill><StatusPill tone="error" theme={theme}>Error</StatusPill></View><View style={ui.row}><StatusDot tone="pending" theme={theme}/><StatusDot tone="due" theme={theme}/><StatusDot tone="done" theme={theme}/><StatusDot tone="skipped" theme={theme}/><StatusDot tone="error" theme={theme}/></View></View>
    <View style={ui.stack}><Copy theme={theme} kind="title">Skeletons</Copy><SkeletonCard theme={theme}><SkeletonBar theme={theme} width="60%"/><SkeletonBar theme={theme}/><View style={ui.row}><SkeletonCircle theme={theme}/><View style={{flex:1,gap:8}}><SkeletonBar theme={theme} width="80%"/><SkeletonBar theme={theme} width="50%"/></View></View></SkeletonCard><SkeletonBar theme={theme} height={56} radius={layout.radius.small}/></View>
    <View style={ui.stack}><Copy theme={theme} kind="title">Feedback</Copy><View style={ui.row}><Action label="Light select" theme={theme} onPress={()=>{play();setNotice('Light haptic and tap sound.');}}/><Action label="Success save" theme={theme} onPress={()=>{success();setNotice('Success haptic and save sound.');}}/></View></View>
+   <View style={ui.stack}><Copy theme={theme} kind="title">Notifications</Copy><Action label="Send test notification" theme={theme} onPress={()=>void sendTestNotification()}/></View>
    <View style={ui.stack}><Copy theme={theme} kind="title">Text and validation</Copy><DecisionField label="Option name" value={text} onChange={setText} theme={theme}/>{!text&&<StatusBanner theme={theme} tone="warning">Add an option name to continue.</StatusBanner>}<Action label="Continue" theme={theme} primary disabled={!text.trim()} onPress={()=>{setNotice('Option accepted in this test.');setText('');}}/></View>
    <Action label="Open bottom sheet" theme={theme} onPress={()=>setSheet(true)}/><Action label="Open navigation drawer" theme={theme} onPress={()=>setDrawer(true)}/>
    <LoadingCard label="Loading your question…" theme={theme}/><StatusBanner theme={theme} tone="danger">Connection unavailable. Your draft is still here.</StatusBanner><Action label="Retry" theme={theme} onPress={()=>setNotice('Synthetic retry completed.')}/>

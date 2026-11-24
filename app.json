@@ -3,7 +3,10 @@
     "name": "Nudge",
     "slug": "nudge-mobile",
     "version": "0.9.9",
-    "scheme": "com.projectnudge.app",
+    "scheme": [
+      "com.projectnudge.app",
+      "nudge"
+    ],
     "orientation": "default",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
@@ -30,7 +33,7 @@
       [
         "expo-notifications",
         {
-          "defaultChannel": "checkins",
+          "defaultChannel": "check_ins",
           "icon": "./assets/notification-icon.png",
           "color": "#355db9"
         }

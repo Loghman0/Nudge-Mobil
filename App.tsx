@@ -27,6 +27,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {OpeningMotion} from './src/components/OpeningMotion';
 import {LoadingScreen} from './src/components/LoadingScreen';
 import {shouldReplayOpening} from './src/launch-policy';
+import catalog from './src/core/questions.json';
 
 
 type Screen={kind:'intro'}|{kind:'question';index:number;editing:boolean}|{kind:'results'};
@@ -44,6 +45,8 @@ function NativePreview(){
  const [opening,setOpening]=useState(true);
  const [iconsReady,setIconsReady]=useState(false);
  const [returnSequence,setReturnSequence]=useState(0);
+ const [deepTarget,setDeepTarget]=useState<{question:{questionId:string;questionVersion:number};key:string}|null>(null);
+ const deepSequence=useRef(0);
  const backgroundedAt=useRef<number|null>(null);
  const closeOpening=useCallback(()=>setOpening(false),[]);
  const draftRef=useRef<NativeDraft|null>(null),planRef=useRef<OnboardingPlan|null>(null),userRef=useRef<string|undefined>(undefined);
@@ -80,6 +83,26 @@ function NativePreview(){
  const push=useNativePush(accountId??null,moreApi,auth.ready);
  const settingsApi=useMemo(()=>new SettingsApi({baseUrl:publicConfig.apiOrigin,accessToken:()=>tokenRef.current(accountId)}),[accountId]);
  const foundationApi=useMemo(()=>new FoundationApi({baseUrl:publicConfig.apiOrigin,accessToken:()=>tokenRef.current(accountId)}),[accountId]);
+ /**
+  * nudge://today/question/{id} (and the legacy com.projectnudge.app:// form) opens that
+  * exact question. The target is held until an account is ready, then handed to Today.
+  */
+ const openDeepLink=useCallback((url:string|null|undefined)=>{
+  if(!url)return;
+  const match=/^(?:com\.projectnudge\.app|nudge):\/\/today\/question\/([^/?#]+)/i.exec(url);
+  if(!match)return;
+  let id:string;
+  try{id=decodeURIComponent(match[1]);}catch{return;}
+  const question=(catalog as readonly {id:string;version:number}[]).find(entry=>entry.id===id);
+  if(!question)return;
+  deepSequence.current+=1;
+  setDeepTarget({question:{questionId:question.id,questionVersion:question.version},key:`deep-${question.id}-${deepSequence.current}`});
+ },[]);
+ useEffect(()=>{
+  void Linking.getInitialURL().then(openDeepLink).catch(()=>{});
+  const listener=Linking.addEventListener('url',event=>openDeepLink(event.url));
+  return()=>listener.remove();
+ },[openDeepLink]);
  useEffect(()=>{
   if(!__DEV__||process.env.EXPO_PUBLIC_NATIVE_TEST_HARNESS!=='1')return;
   let active=true;
@@ -133,7 +156,7 @@ function NativePreview(){
   if(userRef.current!==userId)throw new Error('Your account changed. Sign in again.');
   draftRef.current=next;setDraft(next);
  }
- async function signOut(){try{const warning=await push.beforeSignOut().catch(()=>'Phone notification cleanup could not be confirmed. You can turn notifications off in Android settings.');if(accountId&&!auth.isCurrentUser(accountId))return;await clearDraft();if(accountId)await clearDecisionDeviceDraft(accountId);if(accountId&&!auth.isCurrentUser(accountId))return;await auth.signOut();setScreen({kind:'question',index:0,editing:false});setPending(undefined);if(warning)setError(warning);}finally{push.endSignOut();}}
+ async function signOut(){try{const warning=await push.beforeSignOut().catch(()=>'Phone notification cleanup could not be confirmed. You can turn notifications off in Android settings.');if(accountId&&!auth.isCurrentUser(accountId))return;setDeepTarget(null);await clearDraft();if(accountId)await clearDecisionDeviceDraft(accountId);if(accountId&&!auth.isCurrentUser(accountId))return;await auth.signOut();setScreen({kind:'question',index:0,editing:false});setPending(undefined);if(warning)setError(warning);}finally{push.endSignOut();}}
  const scroll=useRef<ScrollViewInstance>(null);
  const question=screen.kind==='question'?questions[screen.index]:undefined;
  const openQuestion=useCallback((index:number,editing=false)=>{
@@ -184,7 +207,7 @@ function NativePreview(){
   <View style={base.appSurface} pointerEvents={opening?'none':'auto'} accessibilityElementsHidden={opening} importantForAccessibility={opening?'no-hide-descendants':'auto'}>
   {(Gallery||!auth.session)&&<TopBar theme={theme}/>}
   {auth.error?<Text accessibilityLiveRegion="assertive" style={[styles.body,{paddingHorizontal:layout.space.lg}]}>{auth.error}</Text>:null}
-  {Gallery?<Gallery theme={theme} onClose={()=>setGallery(null)}/>:!auth.ready||!draftReady||!iconsReady?<LoadingScreen theme={theme}/>:auth.session?<AccountScreen key={auth.session.user.id} theme={theme} api={api} userId={auth.session.user.id} decisionApi={decisionApi} accountApi={accountApi} moreApi={moreApi} settingsApi={settingsApi} foundationApi={foundationApi} onReauthenticate={auth.signIn} provider={auth.provider} onReauthenticateWithPassword={auth.reauthenticateWithPassword} pushTarget={push.target} dailyTarget={push.dailyTarget} reminderTarget={push.reminderTarget} returnSequence={returnSequence}
+  {Gallery?<Gallery theme={theme} onClose={()=>setGallery(null)}/>:!auth.ready||!draftReady||!iconsReady?<LoadingScreen theme={theme}/>:auth.session?<AccountScreen key={auth.session.user.id} theme={theme} api={api} userId={auth.session.user.id} decisionApi={decisionApi} accountApi={accountApi} moreApi={moreApi} settingsApi={settingsApi} foundationApi={foundationApi} onReauthenticate={auth.signIn} provider={auth.provider} onReauthenticateWithPassword={auth.reauthenticateWithPassword} pushTarget={push.target} dailyTarget={deepTarget??push.dailyTarget} reminderTarget={push.reminderTarget} returnSequence={returnSequence}
    userLabel={typeof auth.session.user.user_metadata?.full_name==='string'&&auth.session.user.user_metadata.full_name.trim()?auth.session.user.user_metadata.full_name.slice(0,120):'Your Nudge account'} previewAnswers={!draft?.claim||draft.claim.userId===auth.session.user.id?answers:{}}
    previewQuestions={questions} onPreparePreviewClaim={preparePreviewClaim} onPreviewSaved={clearDraft} onSignOut={signOut}/>:<ScreenTransition identity={screen.kind==='question'?`preview-${screen.index}`:screen.kind==='intro'?'preview-intro':'preview-results'}><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={base.scroll} contentInsetAdjustmentBehavior="automatic">
    <View style={base.content}>

@@ -22,6 +22,7 @@ import {ScreenTransition,useReducedMotion} from './components/motion';
 import {AnswerMilestone} from './components/AnswerMilestone';
 import {useFeedback} from './feedback';
 import type {DailyNotificationQuestion} from './push-registration';
+import {useNativePushControls} from './use-native-push';
 import {DecisionApi} from './decision-api';
 import {DecisionScreen} from './DecisionScreen';
 import {AccountApi,AccountApiError} from './account-api';
@@ -52,6 +53,7 @@ const site='https://projectnudge.vercel.app';
 /** The parent keys this component by verified account ID; account data never survives a switch. */
 export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,settingsApi,foundationApi,onReauthenticate,provider,onReauthenticateWithPassword,userLabel,previewAnswers,previewQuestions,onPreparePreviewClaim,onPreviewSaved,onSignOut,pushTarget,dailyTarget,reminderTarget,returnSequence}:AccountScreenProps){
  const {play}=useFeedback();
+ const push=useNativePushControls();
  const [tab,setTab]=useState<NativePage>('today');
  const [toolPage,setToolPage]=useState<'home'|'foundation'>('home');
  const [decisionTarget,setDecisionTarget]=useState<{mode:'compare'|'journal';id?:string;key:number}>({mode:'compare',key:0}),[preferencesSignal,setPreferencesSignal]=useState(0);
@@ -180,6 +182,8 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
   if(stored===day||!mounted.current)return;
   await secureStorage.setItem(key,day).catch(()=>{});
   if(mounted.current)setCelebrate(true);
+  // First saved answer of the day is the honest moment to ask for notifications.
+  void push?.requestAfterAnswer();
  }
  /** The Today dot means today's question is unanswered; answering any question clears it for the day. */
  async function markDailyDone(){
