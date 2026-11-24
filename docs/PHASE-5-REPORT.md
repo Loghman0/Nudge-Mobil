@@ -40,4 +40,4 @@
 - Shade answering with the first three short options (≤ 20 chars) needs the server to return option labels alongside the question; today the single "Answer" action is used.
 - Check-in titles are still server-driven; `checkInTitles` is the local fallback vocabulary and will be used if check-in copy ever moves on-device.
 
-Commit: `0b01c33`
+Commit: `9ad5279`
