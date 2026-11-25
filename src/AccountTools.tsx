@@ -6,7 +6,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {AccountApi,AccountApiError,type AccountBasics,type AccountSnapshot,type CheckIn} from './account-api';
 import {COUNTRIES} from './countries';
 import {layout,typography,type Theme} from './theme';
-import {Action,ActionMenu,Card,Copy,ListRow,LoadingCard,StatusBanner,ui} from './components/native-ui';
+import {Action,ActionMenu,Card,Copy,ListRow,StatusBanner,ui} from './components/native-ui';
+import {useSkeleton} from './components/motion';
+import {RowsSkeleton} from './components/Skeletons';
 import {GoogleButton} from './components/GoogleButton';
 import {TextField} from './components/TextField';
 import {type AuthProvider} from './auth-form';
@@ -130,11 +132,12 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
   if(y===undefined)return;
   setTimeout(()=>scroll.current?.scrollTo({y:Math.max(0,y-12),animated:true}),180);
  }
+ const showSettings=useSkeleton(loading),showChecks=useSkeleton(busy&&!checksLoaded);
  return <View style={styles.shell}>
   <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={styles.shell}>
    <ScrollView ref={scroll} style={styles.shell} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
     <View style={styles.content}>
-     {loading&&<LoadingCard label="Loading account settings…" theme={theme}/>}
+     {showSettings&&<RowsSkeleton theme={theme} count={8}/>}
      {!!notice&&<StatusBanner theme={theme}>{notice}</StatusBanner>}
      {!!error&&<Card theme={theme}><StatusBanner theme={theme} tone="danger">{error}</StatusBanner>
       {reauth&&provider==='email'&&onReauthenticateWithPassword?<View style={ui.smallStack}>
@@ -144,7 +147,7 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
       </View>:reauth&&onReauthenticate?<GoogleButton label="Sign in with Google again" disabled={busy} busy={openingGoogle} onPress={()=>void reconnectGoogle()}/>:null}
       <Action label="Reload account" theme={theme} disabled={busy} onPress={()=>void reload()}/></Card>}
      {uncertain&&!error&&<Action label="Reload account before continuing" theme={theme} disabled={busy} onPress={()=>void reload()}/>}
-     {section==='menu'&&<>
+     {section==='menu'&&!showSettings&&<>
       <Card theme={theme} style={styles.rowCard}>
        <ListRow compact divider icon="person-circle-outline" label="Edit profile" theme={theme} disabled={disabled} onPress={()=>setSection('basics')}/>
        <ListRow compact divider icon="volume-high-outline" label="Gentle sounds" value={feedback.preferences.sound?'On':'Off'} theme={theme} disabled={disabled} toggle={{value:feedback.preferences.sound,onChange:value=>void feedback.setPreference('sound',value)}}/>
@@ -161,7 +164,7 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
       </Card>
       {!!feedback.error&&<Copy theme={theme} live>{feedback.error}</Copy>}
      </>}
-     {section==='basics'&&data&&<Card theme={theme} style={styles.formCard}>
+     {section==='basics'&&data&&!showSettings&&<Card theme={theme} style={styles.formCard}>
       <View onLayout={event=>{fieldY.current.name=event.nativeEvent.layout.y;}}>
        <TextField label="Name" value={basics.full_name??''} onChange={value=>setBasics(current=>({...current,full_name:value}))} maxLength={80} placeholder="Your name" disabled={disabled} theme={theme} onFocus={()=>scrollToField('name')} returnKeyType="next"/>
       </View>
@@ -199,14 +202,14 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
       <Action label="Save agreement" theme={theme} primary disabled={disabled||!eligible||!accepted} onPress={()=>void mutate(()=>api.terms(data.policyVersion,true,true),'Your agreement is saved.',{terms:true})}/>
      </Card>}
      {section==='checkins'&&<View style={ui.smallStack}>
-      {busy&&!checksLoaded&&<LoadingCard label="Loading your check-ins…" theme={theme}/>}
-      {checksLoaded&&!checkins.length&&<Card theme={theme}><Copy theme={theme} kind="muted">No check-ins yet.</Copy></Card>}
-      {!!checkins.length&&<Card theme={theme} style={styles.rowCard}>
+      {showChecks&&<RowsSkeleton theme={theme} count={4}/>}
+      {checksLoaded&&!showChecks&&!checkins.length&&<Card theme={theme}><Copy theme={theme} kind="muted">No check-ins yet.</Copy><Action label="Refresh" theme={theme} disabled={busy} onPress={()=>void loadChecks()}/></Card>}
+      {!showChecks&&!!checkins.length&&<Card theme={theme} style={styles.rowCard}>
        {sortedChecks.map((check,index)=><ListRow key={check.id} compact divider={index<sortedChecks.length-1} icon={check.read_at?'checkmark-circle-outline':'notifications-outline'} label={check.title} value={check.read_at?'Done':'Due'} dot={check.read_at?'done':'due'} theme={theme} disabled={disabled}
         onPress={check.payload.decision_id&&onDecision?()=>onDecision(check.payload.decision_id!):undefined}/>)}
       </Card>}
       {checkins.some(check=>!check.read_at)&&<Action label="Dismiss all" theme={theme} disabled={disabled} onPress={()=>void dismiss('all')}/>}
-      <Action label="Refresh" theme={theme} disabled={busy} onPress={()=>void loadChecks()}/>
+      {!!checkins.length&&<Action label="Refresh" theme={theme} disabled={busy} onPress={()=>void loadChecks()}/>}
      </View>}
     </View>
    </ScrollView>

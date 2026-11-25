@@ -3,7 +3,9 @@ import {NoteReview} from './components/NoteReview';
 import {MonthlyRecap} from './components/MonthlyRecap';
 import {BackHandler,ScrollView,Share,StyleSheet,TextInput,View,type ScrollViewInstance} from 'react-native';
 import {MoreApi,MoreApiError,type BeliefPage,type CircleDetail,type CircleSummary,type EarlierState,type Evidence,type MemoryPage,type Outcomes,type DecisionActivity,type PreferenceTimeline} from './more-api';
-import {Action,Card,Copy,LoadingCard,NavigationRow,StatusBanner,ui} from './components/native-ui';
+import {Action,Card,Copy,NavigationRow,StatusBanner,ui} from './components/native-ui';
+import {useSkeleton} from './components/motion';
+import {RowsSkeleton} from './components/Skeletons';
 import {PhoneNotificationSettings} from './components/PhoneNotificationSettings';
 import {useNativePushControls} from './use-native-push';
 import {layout,type Theme} from './theme';
@@ -77,6 +79,7 @@ export function MoreTools({theme,api,userId,onOpenDecision,onFoundation,onExit}:
  }
  async function shareInvite(){if(!detail?.circle.invite_code)return;try{await Share.share({message:`Join my Nudge decision circle with this code: ${detail.circle.invite_code}`});}catch{setError('Could not open sharing. The invitation code is still shown here.');}}
  async function inspect(id:string){if(locked.current)return;locked.current=true;setBusy(true);setError('');try{const value=await api.evidence(id);if(mounted.current)setEvidence({id,rows:value.evidence});}catch(e){report(e);}finally{locked.current=false;if(mounted.current)setBusy(false);}}
+ const showTools=useSkeleton(busy&&page!=='notes'&&page!=='recap');
  const title={recap:'Your last 30 days',notes:'Add a note',home:'Tools',circles:'Decision circles',circle:detail?.circle.name??'Decision circle',earlier:'Earlier preferences',beliefs:'Earlier memory',memories:'Memories',outcomes:'Outcome patterns',activity:'Decision activity',timeline:'Preference timeline'}[page];
  return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}><View style={styles.content}>
   {page!=='home'&&<Action label={page==='circle'?'All circles':page==='activity'||page==='recap'?'Back to outcome patterns':page==='timeline'?'Back to earlier preferences':'Back to tools'} theme={theme} disabled={busy} onPress={back}/>}
@@ -84,7 +87,7 @@ export function MoreTools({theme,api,userId,onOpenDecision,onFoundation,onExit}:
   {!!notice&&<StatusBanner theme={theme}>{notice}</StatusBanner>}
   {!!error&&<Card theme={theme}><StatusBanner theme={theme} tone="danger">{error}</StatusBanner>{blocked&&<Copy theme={theme} kind="muted">The change may have saved. Reload and review the current data before trying it again.</Copy>}<Action label="Reload latest data" theme={theme} disabled={busy} onPress={()=>void reload()}/></Card>}
   {!!error&&((page==='activity'&&!!outcomes?.activity)||(page==='timeline'&&!!timeline))&&<Copy theme={theme} kind="muted">Showing the last loaded timeline. Its as-of time is shown below.</Copy>}
-  {busy&&page!=='notes'&&page!=='recap'&&<LoadingCard label="Loading…" theme={theme}/>}
+  {showTools&&<RowsSkeleton theme={theme} count={5}/>}
   {page==='home'&&<View style={ui.stack}>
    <Card theme={theme}>{([['memories','Memory library','Review what you have saved'],['outcomes','Outcome patterns','Look back at how choices turned out'],['circles','Decision circles','Consider a choice with other people']] as const).map(([target,label,description])=><NavigationRow key={target} label={label} theme={theme} disabled={busy} onPress={()=>void open(target)}><Copy theme={theme} kind="caption">{description}</Copy></NavigationRow>)}
    <NavigationRow label="Phone notifications" theme={theme} disabled={busy} onPress={()=>push?.openSettings()}><Copy theme={theme} kind="caption">Daily questions and check-ins on this phone</Copy></NavigationRow></Card>

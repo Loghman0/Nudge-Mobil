@@ -61,7 +61,7 @@ export function ProfilePanel({theme,profile,disabled,preferencesSignal=0,onEdit,
   {!showSettings&&<><Copy theme={theme} kind="hero">{showAnswers?'Your answers':'About you'}</Copy>
   {!showAnswers&&<>
   <Copy theme={theme} kind="muted">{profile.counts.answers} answers · {profile.counts.domains} areas explored</Copy>
-  {!profile.insights.length&&<Card theme={theme}><Copy theme={theme}>No reflection to make yet. A few answers can be a place to start.</Copy><Action label="Try a question" theme={theme} disabled={disabled} onPress={onToday}/></Card>}
+  {!profile.insights.length&&<Card theme={theme}><Copy theme={theme} kind="muted">No reflections yet.</Copy><Action label="Try a question" theme={theme} disabled={disabled} onPress={onToday}/></Card>}
   {profile.insights.slice(insightPage,insightPage+1).map(insight=><Card key={insight.id} theme={theme} variant="task">
    <Copy theme={theme} kind="muted">{discoveryDomainLabel(insight.domain)} · {stateLabels[insight.state]}{insight.feedback==='not_me'?' · Excluded from suggestions':insight.feedback==='sometimes'?' · Context needed':''}</Copy>
    {insight.title!=='From your answers'&&<Copy theme={theme} kind="title">{insight.title}</Copy>}{(()=>{const source=profile.answers.find(answer=>insight.evidenceIds.includes(answer.id));return insight.statement.startsWith('For “')&&source?<View style={ui.smallStack}><Copy theme={theme} kind="muted">{source.question.prompt}</Copy><Copy theme={theme}>You chose “{describeDiscoveryResponse(source.question,source.response)}”.</Copy></View>:<Copy theme={theme}>{insight.statement}</Copy>;})()}

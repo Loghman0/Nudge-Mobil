@@ -3,7 +3,9 @@ import {BackHandler,ScrollView,TextInput,View} from 'react-native';
 import {SettingsApi,SettingsApiError,SETTING_CATEGORIES,type SettingCategory,type SettingDraft,type SavedSetting,type SettingsState} from './settings-api';
 import type {Theme} from './theme';
 import {layout} from './theme';
-import {Action,Card,Copy,LoadingCard,ui} from './components/native-ui';
+import {Action,Card,Copy,ui} from './components/native-ui';
+import {useSkeleton} from './components/motion';
+import {RowsSkeleton} from './components/Skeletons';
 export interface SettingsToolsProps{theme:Theme;api:SettingsApi;onApply?:(setting:SavedSetting,generation:number)=>void;onBack?:()=>void}
 function Field({label,value,onChange,max,theme,disabled,multiline=false}:{label:string;value:string;onChange:(value:string)=>void;max:number;theme:Theme;disabled:boolean;multiline?:boolean}){return <View style={ui.smallStack}><Copy theme={theme}>{label}</Copy><TextInput accessibilityLabel={label} editable={!disabled} value={value} onChangeText={onChange} maxLength={max} multiline={multiline} style={[ui.input,{color:theme.text,backgroundColor:theme.card,borderColor:theme.controlLine}]}/></View>;}
 export function SettingsTools({theme,api,onApply,onBack}:SettingsToolsProps){
@@ -24,10 +26,11 @@ export function SettingsTools({theme,api,onApply,onBack}:SettingsToolsProps){
  function create(){if(!state||disabled)return;setDraft({id:null,name:'',domain:'',category:'other',goal:'',aliases:[],generation:state.generation});setTypes(false);setError('');}
  function edit(row:SavedSetting){if(!state||disabled)return;setDraft({id:row.id,name:row.name,domain:row.domain,category:row.category,goal:row.goal,aliases:row.aliases.map(a=>({...a})),generation:state.generation});setTypes(false);setError('');}
  async function apply(row:SavedSetting){if(!state||disabled||!onApply)return;locked.current=true;setBusy(true);setError('');try{const current=await api.get(row.id,state.generation);if(mounted.current)onApply(current.setting,current.generation);}catch(reason){if(mounted.current){report(reason);setBlocked(true);}}finally{locked.current=false;if(mounted.current)setBusy(false);}}
+ const showSaved=useSkeleton(loading);
  const patch=(next:Partial<SettingDraft>)=>{if(draft)setDraft({...draft,...next});};
  return <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{padding:layout.gutter,gap:layout.space.md,width:'100%',maxWidth:layout.maxWidth,alignSelf:'center'}}>
   {(draft||deleting)&&<Action label={deleting?'Keep setting':'Cancel editor'} theme={theme} disabled={busy} onPress={()=>{if(deleting)setDeleting(null);else setDraft(null);}}/>}<Copy kind="muted" theme={theme}>Reuse a setting, goal and the meanings you entered. Review them again for each comparison.</Copy>
-  {loading&&<LoadingCard label="Loading saved settings…" theme={theme}/>}{!!error&&<Copy theme={theme} live>{error}</Copy>}{!!notice&&<Copy theme={theme} live>{notice}</Copy>}
+  {showSaved&&<RowsSkeleton theme={theme} count={3}/>}{!!error&&<Copy theme={theme} live>{error}</Copy>}{!!notice&&<Copy theme={theme} live>{notice}</Copy>}
   {blocked&&<Copy kind="muted" theme={theme}>Reload ends this editor. An uncertain save may already be in the list; check before creating another.</Copy>}
   <Action label="Reload saved settings" theme={theme} disabled={busy||loading} onPress={()=>void reload()}/>
   {!draft&&<><Action label="Create a saved setting" theme={theme} primary disabled={disabled||!state||state.settings.length>=20} onPress={create}/>{state&&!state.settings.length&&<Card theme={theme}><Copy theme={theme}>No saved settings yet. You can save the vocabulary for a game, project or recurring choice.</Copy></Card>}

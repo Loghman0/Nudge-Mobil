@@ -24,6 +24,23 @@ export function ScreenTransition({identity,children,mode='rise'}:{identity:strin
  },[identity,mode,pushes,reduced,opacity,shift]);
  return <Animated.View style={{flex:1,opacity,transform:pushes?[{translateX:shift}]:[{translateY:shift}]}}>{children}</Animated.View>;
 }
+/** Skeleton gate: appears only after 200ms of loading, stays at least 300ms so fast loads never flash. */
+export function useSkeleton(visible:boolean){
+ const [show,setShow]=useState(false);
+ const shownAt=useRef(0);
+ useEffect(()=>{
+  if(visible){const timer=setTimeout(()=>{shownAt.current=Date.now();setShow(true);},200);return()=>clearTimeout(timer);}
+  const timer=setTimeout(()=>setShow(false),Math.max(0,300-(Date.now()-shownAt.current)));
+  return()=>clearTimeout(timer);
+ },[visible]);
+ return show;
+}
+/** 200ms cross-fade used when a skeleton hands over to real content. */
+export function FadeIn({children,fill}:{children:ReactNode;fill?:boolean}){
+ const opacity=useRef(new Animated.Value(0)).current;
+ useEffect(()=>{const animation=Animated.timing(opacity,{toValue:1,duration:200,easing:Easing.bezier(...easeStandard),useNativeDriver:true});animation.start();return()=>animation.stop();},[opacity]);
+ return <Animated.View style={fill?{flex:1,opacity}:{opacity}}>{children}</Animated.View>;
+}
 /** Per-item entrance offset so lists settle in sequence rather than all at once. */
 export function Stagger({index,children}:{index:number;children:ReactNode}){
  const reduced=useReducedMotion(),opacity=useRef(new Animated.Value(1)).current,rise=useRef(new Animated.Value(0)).current;

@@ -8,7 +8,7 @@ import {previewAnswerList,type PreviewAnswers} from './preview';
 import {useNetwork} from './use-network';
 import type {DiscoveryQuestion} from './core/types';
 import {easeStandard,layout,motion,typography,type Theme} from './theme';
-import {Action,Card,Copy,ListRow,LoadingCard,Snackbar,StatusBanner,StatusPill,TagChip,TopBar,ui,type TopBarAction} from './components/native-ui';
+import {Action,Card,Copy,ListRow,Snackbar,StatusBanner,StatusPill,TagChip,TopBar,ui,type TopBarAction} from './components/native-ui';
 import {Confetti} from './components/Confetti';
 import {secureStorage} from './secure-storage';
 import {ProfilePanel} from './components/ProfilePanel';
@@ -18,7 +18,8 @@ import {TopicSheet} from './components/TopicSheet';
 import {type NativePage} from './components/NavigationDrawer';
 import {BottomTabBar,type BottomTab} from './components/BottomTabBar';
 import {RecentAnswers} from './components/RecentAnswers';
-import {ScreenTransition,useReducedMotion} from './components/motion';
+import {FadeIn,ScreenTransition,useReducedMotion,useSkeleton} from './components/motion';
+import {CardsSkeleton,RowsSkeleton,TodaySkeleton} from './components/Skeletons';
 import {AnswerMilestone} from './components/AnswerMilestone';
 import {useFeedback} from './feedback';
 import type {DailyNotificationQuestion} from './push-registration';
@@ -32,7 +33,7 @@ import {MoreApi} from './more-api';
 import {MoreTools} from './MoreTools';
 import type {SettingsApi,FoundationApi} from './settings-api';
 import {FoundationTools} from './FoundationTools';
-import {OfflinePage,ErrorPage} from './components/StatePages';
+import {ErrorPage} from './components/StatePages';
 import {PrivacyPolicy} from './components/PrivacyPolicy';
 import {DeleteAccount} from './components/DeleteAccount';
 
@@ -414,19 +415,21 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
   openDecision('journal',pushTarget.id);
  },[pushTarget,busy,loading]);
  async function privacyChanged(){await onPreviewSaved();setNext(null);setValue(null);setRetryJob(null);initialQuestion.current=false;await reload();}
+ const showMain=useSkeleton(loading),showQuestion=useSkeleton(busy&&!next);
  const bottomTab:BottomTab=tab==='today'?'today':tab==='decide'?(decisionTarget.mode==='journal'?'journal':'decide'):'you';
  return <View style={styles.shell}><View style={styles.region}><ScreenTransition identity={subScreen?`${tab}/${toolsHeader?.title??''}`:tab} mode={subScreen?'push':'fade'}>
-  {!online?<View style={styles.page}><TopBar theme={theme}/><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}><View style={styles.content}><OfflinePage theme={theme} onRetry={()=>void reload()}/></View></ScrollView></View>:tab==='decide'?<DecisionScreen key={decisionTarget.key} theme={theme} api={decisionApi} settingsApi={settingsApi} userId={userId} sessionMood={mood} onMoodChange={chooseMood} initialMode={decisionTarget.mode} initialDecisionId={decisionTarget.id} onExit={()=>setTab('today')}/>:tab==='tools'?<View style={styles.page}><TopBar theme={theme} title={barTitle} onBack={barBack}/>{toolPage==='foundation'?<FoundationTools theme={theme} api={foundationApi} onBack={()=>setToolPage('home')} onSaved={()=>void refresh().catch(report)}/>:<MoreTools theme={theme} api={moreApi} userId={userId} onOpenDecision={id=>openDecision('journal',id)} onFoundation={()=>setToolPage('foundation')} onExit={()=>setTab('you')}/>}</View>:<View style={styles.page}><TopBar theme={theme} title={barTitle} onBack={barBack} actions={barActions}/><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[styles.scroll,tab==='today'&&styles.scrollFill]}>
+  {tab==='decide'?<DecisionScreen key={decisionTarget.key} theme={theme} api={decisionApi} settingsApi={settingsApi} userId={userId} sessionMood={mood} onMoodChange={chooseMood} initialMode={decisionTarget.mode} initialDecisionId={decisionTarget.id} onExit={()=>setTab('today')}/>:tab==='tools'?<View style={styles.page}><TopBar theme={theme} title={barTitle} onBack={barBack}/>{toolPage==='foundation'?<FoundationTools theme={theme} api={foundationApi} onBack={()=>setToolPage('home')} onSaved={()=>void refresh().catch(report)}/>:<MoreTools theme={theme} api={moreApi} userId={userId} onOpenDecision={id=>openDecision('journal',id)} onFoundation={()=>setToolPage('foundation')} onExit={()=>setTab('you')}/>}</View>:<View style={styles.page}><TopBar theme={theme} title={barTitle} onBack={barBack} actions={barActions}/><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[styles.scroll,tab==='today'&&styles.scrollFill]}>
    <View style={[styles.content,tab==='today'&&styles.contentFill]}>
+    {!online&&<View style={styles.offlineRow}><View style={styles.offlineText}><StatusBanner theme={theme} tone="warning">Offline. Changes wait for a connection.</StatusBanner></View><Action label="Retry" variant="quiet" theme={theme} onPress={()=>void reload()}/></View>}
     {!!notice&&<Card theme={theme}><StatusBanner theme={theme}>{notice}</StatusBanner>{refreshRequired&&<Action label="Refresh saved answers" theme={theme} disabled={busy||loading} onPress={()=>void reload()}/>}</Card>}
     {!!error&&!fatal&&<Card theme={theme}><StatusBanner theme={theme} tone="danger">{error}</StatusBanner>
      {!!retryJob&&!needsAuth&&!needsTerms&&!conflict&&<Action label="Retry the same change" theme={theme} primary disabled={busy||loading} onPress={()=>void perform(retryJob)}/>}
      {needsTerms&&<Action label="Review terms in Account" theme={theme} disabled={busy} onPress={()=>setTab('account')}/>}
      {needsAuth&&<Action label="Sign out and reconnect" theme={theme} disabled={busy} onPress={()=>void signOut()}/>}
     </Card>}
-    {loading&&<LoadingCard label="Loading your answers…" theme={theme}/>}
+    {showMain&&!fatal&&(tab==='today'?<TodaySkeleton theme={theme}/>:tab==='privacy'?<CardsSkeleton theme={theme}/>:<RowsSkeleton theme={theme} count={tab==='you'?6:7}/>)}
     {profile&&!profile.available&&<Card theme={theme}><Copy theme={theme}>Your question history is temporarily unavailable. Try refreshing in a moment.</Copy><Action label="Refresh" theme={theme} disabled={busy||loading} onPress={()=>void reload()}/></Card>}
-    {fatal?<ErrorPage theme={theme} message={error} onRetry={()=>void reload()}/>:<>
+    {fatal?<ErrorPage theme={theme} message={error} onRetry={()=>void reload()}/>:showMain?null:<FadeIn fill={tab==='today'}>
     {tab==='today'&&profile?.available&&previewNeedsSave&&previewSave==='failed'&&<Card theme={theme}>
      <Copy theme={theme} kind="title">{previewSave==='failed'?'Keep your answers':'Welcome to Nudge'}</Copy>
      {previewSave==='failed'&&<Copy theme={theme}>Your answers are still on this device. Nothing was lost.</Copy>}
@@ -436,7 +439,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
      {confirmDiscard&&<View style={ui.stack}><Copy theme={theme}>Clear these unsaved answers from this device? Your account stays as it is.</Copy><Action label="Clear them" theme={theme} disabled={disabled} onPress={()=>void discardPreview()}/><Action label="Keep them" theme={theme} disabled={disabled} onPress={()=>setConfirmDiscard(false)}/></View>}
     </Card>}
     {tab==='today'&&profile?.available&&!previewNeedsSave&&<View style={styles.todayBody}>
-     {busy&&!next&&<LoadingCard label="Finding your question…" theme={theme}/>}
+     {showQuestion&&<TodaySkeleton theme={theme}/>}
      {next?.question&&<Animated.View style={[styles.todayStage,{opacity:stageOpacity,transform:[{translateX:stageX},{translateY:stageY}]}]}>
       {next.answered?<Card theme={theme} variant="task" style={styles.todayCard}>
        <TagChip theme={theme} icon={domainIcons[next.question.domain]} label={discoveryDomainLabel(next.question.domain)}/>
@@ -460,7 +463,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
       <Action label="Open question" theme={theme} primary disabled={disabled} onPress={()=>ask(true)}/>
      </Card>}
     </View>}
-    {tab==='recent'&&profile?.available&&<RecentAnswers profile={profile} theme={theme} disabled={disabled} onEdit={edit} onDelete={remove}/>}
+    {tab==='recent'&&profile?.available&&<RecentAnswers profile={profile} theme={theme} disabled={disabled} onEdit={edit} onDelete={remove} onToday={()=>setTab('today')}/>}
     {tab==='about'&&profile?.available&&<ProfilePanel theme={theme} profile={profile} preferencesSignal={preferencesSignal} disabled={disabled} onEdit={edit} onToggle={toggle} onDelete={remove}
      onFeedback={(insightId,feedback)=>{const input={requestId:randomUUID(),expectedGeneration:profile.generation,insightId,feedback};return disabled?Promise.resolve(false):perform({run:()=>api.feedback(input),done:()=>{},label:'Reflection updated.'});}}
      onSettings={settings=>disabled?Promise.resolve(false):perform({run:()=>api.settings({...settings,expectedGeneration:profile.generation}),done:()=>{setNext(null);initialQuestion.current=false;},label:'Question preferences saved.'})}
@@ -485,7 +488,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
      <ListRow divider icon="document-text-outline" label="Privacy policy" description="What we collect" theme={theme} onPress={()=>setTab('privacy')}/>
      <ListRow divider icon="exit-outline" label="Pause or delete" description="Leave Nudge" theme={theme} onPress={()=>setTab('exit')}/>
     </View>}
-    </>}
+    </FadeIn>}
    </View>
   </ScrollView></View>}
   {tab==='today'&&!previewNeedsSave&&next?.question&&!next.answered&&<View style={[styles.answerFooter,{backgroundColor:theme.surface,borderColor:theme.line}]}><View style={styles.answerFooterContent}>
@@ -520,6 +523,8 @@ const styles=StyleSheet.create({
  answerFooter:{borderTopWidth:1,paddingHorizontal:layout.gutter,paddingVertical:layout.space.sm},
  answerFooterContent:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',flexDirection:'row',gap:layout.space.sm},
  youHeader:{flexDirection:'row',alignItems:'center',gap:layout.space.md,paddingVertical:layout.space.xs},
+ offlineRow:{flexDirection:'row',alignItems:'center',gap:layout.space.sm},
+ offlineText:{flex:1},
  avatar:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},
  youHeaderText:{flex:1,gap:2},
 });
