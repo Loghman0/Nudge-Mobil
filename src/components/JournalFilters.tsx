@@ -1,19 +1,34 @@
 import {useEffect,useState} from 'react';
-import {View} from 'react-native';
+import {Pressable,StyleSheet,Text,View} from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import type {DecisionStatus} from '../decision-api';
 import {SETTING_CATEGORIES,type SettingCategory} from '../settings-api';
-import type {Theme} from '../theme';
-import {Action,ActionMenu,Copy,ui} from './native-ui';
+import {layout,typography,type Theme} from '../theme';
+import {Action,ActionMenu,Copy} from './native-ui';
 export interface JournalFilterValue{status?:DecisionStatus;category?:SettingCategory}
 export const journalStatusLabel={open:'Still deciding',decided:'Choice made',reflected:'Reflected on',abandoned:'Set aside'} as const;
 export const categoryLabel=(category:SettingCategory)=>category[0].toUpperCase()+category.slice(1);
+function FilterChip({label,selected,onPress,theme,disabled}:{label:string;selected:boolean;onPress:()=>void;theme:Theme;disabled:boolean}){
+ return <Pressable accessibilityRole="radio" accessibilityState={{checked:selected,disabled}} disabled={disabled} onPress={onPress} hitSlop={4}
+  style={({pressed})=>[styles.chip,{backgroundColor:selected?theme.accent:theme.card,borderColor:selected?theme.accent:theme.controlLine,opacity:disabled?0.45:pressed?0.75:1}]}>
+  {selected&&<Ionicons name="checkmark" size={14} color={theme.onAccent}/>}
+  <Text style={[typography.caption,{color:selected?theme.onAccent:theme.text,fontWeight:selected?'600':'400'}]}>{label}</Text>
+ </Pressable>;
+}
 export function JournalFilters({visible,value,onClose,onApply,theme,disabled}:{visible:boolean;value:JournalFilterValue;onClose:()=>void;onApply:(value:JournalFilterValue)=>void;theme:Theme;disabled:boolean}){
  const [draft,setDraft]=useState(value);
  useEffect(()=>{if(visible)setDraft(value);},[visible,value.status,value.category]);
- return <ActionMenu visible={visible} title="Filter journal" theme={theme} onClose={onClose} footer={<><Action label="Clear filters" theme={theme} disabled={disabled} onPress={()=>setDraft({})}/><Action label="Apply filters" theme={theme} primary disabled={disabled} onPress={()=>onApply(draft)}/></>}>
-  <Copy theme={theme} kind="title">Progress</Copy>
-  <View style={ui.row}>{([undefined,'open','decided','reflected','abandoned'] as const).map(status=><View key={status??'all'} style={{flexGrow:1,flexBasis:140}}><Action label={status?journalStatusLabel[status]:'Any progress'} theme={theme} disabled={disabled} selected={draft.status===status} onPress={()=>setDraft({...draft,status})}/></View>)}</View>
-  <Copy theme={theme} kind="title">Category</Copy>
-  <View style={ui.row}>{([undefined,...SETTING_CATEGORIES] as const).map(category=><View key={category??'all'} style={{flexGrow:1,flexBasis:140}}><Action label={category?categoryLabel(category):'Any category'} theme={theme} disabled={disabled} selected={draft.category===category} onPress={()=>setDraft({...draft,category})}/></View>)}</View>
+ return <ActionMenu visible={visible} title="Filter journal" theme={theme} onClose={onClose}
+  footer={<View style={styles.footer}><View style={styles.footerButton}><Action label="Clear" theme={theme} disabled={disabled} onPress={()=>setDraft({})}/></View><View style={styles.footerButton}><Action label="Apply" theme={theme} primary disabled={disabled} onPress={()=>onApply(draft)}/></View></View>}>
+  <Copy theme={theme} kind="caption">Progress</Copy>
+  <View accessibilityRole="radiogroup" accessibilityLabel="Progress" style={styles.chips}>{([undefined,'open','decided','reflected','abandoned'] as const).map(status=><FilterChip key={status??'all'} label={status?journalStatusLabel[status]:'Any progress'} theme={theme} disabled={disabled} selected={draft.status===status} onPress={()=>setDraft({...draft,status})}/>)}</View>
+  <Copy theme={theme} kind="caption">Category</Copy>
+  <View accessibilityRole="radiogroup" accessibilityLabel="Category" style={styles.chips}>{([undefined,...SETTING_CATEGORIES] as const).map(category=><FilterChip key={category??'all'} label={category?categoryLabel(category):'Any category'} theme={theme} disabled={disabled} selected={draft.category===category} onPress={()=>setDraft({...draft,category})}/>)}</View>
  </ActionMenu>;
 }
+const styles=StyleSheet.create({
+ chips:{flexDirection:'row',flexWrap:'wrap',gap:6},
+ chip:{flexDirection:'row',alignItems:'center',gap:4,minHeight:40,paddingHorizontal:12,borderRadius:layout.radius.pill,borderWidth:1},
+ footer:{flexDirection:'row',gap:layout.space.sm},
+ footerButton:{flex:1},
+});
