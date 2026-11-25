@@ -22,7 +22,7 @@ export function FoundationTools({theme,api,onBack,onSaved}:FoundationToolsProps)
  const showStarter=useSkeleton(loading);
  const question=step===null?null:state?.questions[step];
  return <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{padding:layout.gutter,gap:layout.space.md,width:'100%',maxWidth:layout.maxWidth,alignSelf:'center'}}>
-  <Copy theme={theme} kind="muted">An optional set of older starter questions. These are separate from Today and your six-question preview.</Copy>
+  <Copy theme={theme} kind="muted">Optional starter questions, separate from Today.</Copy>
   {showStarter&&<FormSkeleton theme={theme} fields={3}/>}{!!error&&<Copy theme={theme} live>{error}</Copy>}{!!notice&&<Copy theme={theme} live>{notice}</Copy>}
   {blocked&&<Copy theme={theme}>The save may have completed. Reload ends this draft; check your saved answers before answering again.</Copy>}<Action label="Reload starter preferences" theme={theme} disabled={busy||loading} onPress={()=>void reload()}/>
   {state&&!state.available&&<Card theme={theme}><Copy theme={theme}>These earlier starter questions are unavailable. Today’s questions still work.</Copy></Card>}
