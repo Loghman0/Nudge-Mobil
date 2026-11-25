@@ -10,9 +10,9 @@ type TextFieldProps={
  autoCorrect?:boolean;maxLength?:number;placeholder?:string;
  autoComplete?:TextInputProps['autoComplete'];textContentType?:TextInputProps['textContentType'];
  returnKeyType?:TextInputProps['returnKeyType'];onSubmitEditing?:TextInputProps['onSubmitEditing'];
- onBlur?:()=>void;inputRef?:Ref<ComponentRef<typeof TextInput>>;style?:StyleProp<ViewStyle>;
+ onBlur?:()=>void;onFocus?:()=>void;inputRef?:Ref<ComponentRef<typeof TextInput>>;style?:StyleProp<ViewStyle>;
 };
-export function TextField({label,value,onChange,theme,error,hint,secure=false,disabled=false,keyboardType='default',autoCapitalize='sentences',autoCorrect=false,maxLength,placeholder,autoComplete,textContentType,returnKeyType,onSubmitEditing,onBlur,inputRef,style}:TextFieldProps){
+export function TextField({label,value,onChange,theme,error,hint,secure=false,disabled=false,keyboardType='default',autoCapitalize='sentences',autoCorrect=false,maxLength,placeholder,autoComplete,textContentType,returnKeyType,onSubmitEditing,onBlur,onFocus,inputRef,style}:TextFieldProps){
  const [focused,setFocused]=useState(false),[revealed,setRevealed]=useState(false);
  const borderColor=error?theme.danger:focused?theme.accent:theme.controlLine;
  return <View style={[ui.smallStack,style]}>
@@ -22,7 +22,7 @@ export function TextField({label,value,onChange,theme,error,hint,secure=false,di
     value={value} onChangeText={onChange} secureTextEntry={secure&&!revealed} keyboardType={keyboardType} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect}
     maxLength={maxLength} placeholder={placeholder} placeholderTextColor={theme.muted} selectionColor={theme.accent}
     autoComplete={autoComplete} textContentType={textContentType} returnKeyType={returnKeyType} onSubmitEditing={onSubmitEditing}
-    onFocus={()=>setFocused(true)} onBlur={()=>{setFocused(false);onBlur?.();}}
+    onFocus={()=>{setFocused(true);onFocus?.();}} onBlur={()=>{setFocused(false);onBlur?.();}}
     style={[field.input,{color:theme.text}]}/>
    {secure?<Pressable accessibilityRole="button" accessibilityLabel={revealed?`Hide ${label}`:`Show ${label}`} accessibilityState={{disabled}} disabled={disabled}
     onPress={()=>setRevealed(current=>!current)} style={({pressed})=>[field.toggle,{backgroundColor:pressed?theme.selection:'transparent'}]}>

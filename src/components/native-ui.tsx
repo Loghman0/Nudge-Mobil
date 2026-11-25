@@ -114,16 +114,18 @@ function ToggleTrack({value,theme}:{value:boolean;theme:Theme}){
 export function Toggle({value,onChange,theme,disabled=false}:{value:boolean;onChange:(value:boolean)=>void;theme:Theme;disabled?:boolean}){
  return <Pressable accessibilityRole="switch" accessibilityState={{checked:value,disabled}} disabled={disabled} hitSlop={10} onPress={()=>onChange(!value)} style={disabled?{opacity:motion.disabledOpacity}:undefined}><ToggleTrack theme={theme} value={value}/></Pressable>;
 }
-type ListRowProps={label:string;theme:Theme;icon?:keyof typeof Ionicons.glyphMap;description?:string;onPress?:()=>void;disabled?:boolean;divider?:boolean;value?:string;status?:{tone:StatusTone;text:string};toggle?:{value:boolean;onChange:(value:boolean)=>void};hint?:string};
+type ListRowProps={label:string;theme:Theme;icon?:keyof typeof Ionicons.glyphMap;description?:string;onPress?:()=>void;disabled?:boolean;divider?:boolean;value?:string;status?:{tone:StatusTone;text:string};toggle?:{value:boolean;onChange:(value:boolean)=>void};hint?:string;compact?:boolean;tone?:'default'|'danger';dot?:StatusTone};
 /** One row for You and Account: icon circle, title, optional description, and one trailing affordance. */
-export function ListRow({label,theme,icon,description,onPress,disabled=false,divider=false,value,status,toggle,hint}:ListRowProps){
- const base=[ui.listRow,divider&&{borderBottomWidth:1,borderColor:theme.line},disabled&&{opacity:motion.disabledOpacity}];
+export function ListRow({label,theme,icon,description,onPress,disabled=false,divider=false,value,status,toggle,hint,compact=false,tone='default',dot}:ListRowProps){
+ const labelColor=tone==='danger'?theme.danger:theme.text;
+ const base=[ui.listRow,compact&&ui.listRowCompact,divider&&{borderBottomWidth:1,borderColor:theme.line},disabled&&{opacity:motion.disabledOpacity}];
  const body=<>
-  {icon?<View accessible={false} style={[ui.rowIcon,{backgroundColor:theme.highlightSurface}]}><Ionicons name={icon} size={20} color={theme.accent}/></View>:null}
-  <View style={ui.rowContent}><Text style={[typography.button,{color:theme.text}]}>{label}</Text>{description?<Text style={[typography.caption,{color:theme.muted}]}>{description}</Text>:null}</View>
+  {icon?<View accessible={false} style={[ui.rowIcon,{backgroundColor:theme.highlightSurface}]}><Ionicons name={icon} size={20} color={tone==='danger'?theme.danger:theme.accent}/></View>:null}
+  <View style={ui.rowContent}><Text style={[typography.button,{color:labelColor}]}>{label}</Text>{description?<Text style={[typography.caption,{color:theme.muted}]}>{description}</Text>:null}</View>
+  {dot?<StatusDot tone={dot} theme={theme} size={8}/>:null}
   {value?<Text style={[typography.caption,{color:theme.muted}]}>{value}</Text>:null}
   {status?<StatusPill tone={status.tone} theme={theme}>{status.text}</StatusPill>:null}
-  {toggle?<ToggleTrack theme={theme} value={toggle.value}/>:onPress?<Ionicons accessible={false} name="chevron-forward" size={18} color={theme.muted}/>:null}
+  {toggle?<ToggleTrack theme={theme} value={toggle.value}/>:onPress?<Ionicons accessible={false} name="chevron-forward" size={18} color={tone==='danger'?theme.danger:theme.muted}/>:null}
  </>;
  if(toggle)return <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{checked:toggle.value,disabled}} disabled={disabled} onPress={()=>toggle.onChange(!toggle.value)} style={({pressed})=>[base,pressed&&{backgroundColor:theme.selection}]}>{body}</Pressable>;
  if(!onPress)return <View style={base}>{body}</View>;
@@ -195,7 +197,7 @@ export const ui=StyleSheet.create({
  snackbarAction:{minHeight:layout.target,justifyContent:'center',paddingHorizontal:layout.space.sm},
  navigationRow:{minHeight:layout.choiceHeight,paddingVertical:layout.space.md,paddingHorizontal:layout.space.sm,borderBottomWidth:1,flexDirection:'row',alignItems:'center',gap:layout.space.md},navigationContent:{flex:1,gap:layout.space.xs,justifyContent:'center'},chevron:{width:8,height:8,borderTopWidth:2,borderRightWidth:2,transform:[{rotate:'45deg'}],marginRight:layout.space.xs},
  actionSlot:{width:layout.icon,height:layout.icon,alignItems:'center',justifyContent:'center'},actionBusy:{position:'absolute',top:0,left:0,right:0,bottom:0,alignItems:'center',justifyContent:'center'},
- listRow:{minHeight:56,paddingVertical:layout.space.sm,flexDirection:'row',alignItems:'center',gap:layout.space.md},rowIcon:{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center'},rowContent:{flex:1,gap:2},
+ listRow:{minHeight:56,paddingVertical:layout.space.sm,flexDirection:'row',alignItems:'center',gap:layout.space.md},listRowCompact:{minHeight:layout.target,paddingVertical:0},rowIcon:{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center'},rowContent:{flex:1,gap:2},
  topBar:{minHeight:layout.topBar,flexDirection:'row',alignItems:'center',gap:layout.space.xs,paddingHorizontal:layout.gutter},topBarText:{flex:1,justifyContent:'center',paddingHorizontal:layout.space.xs},brandMark:{width:layout.icon,height:layout.icon},
  iconButton:{width:40,height:40,borderRadius:layout.radius.pill,borderWidth:1,alignItems:'center',justifyContent:'center'},
  statusPill:{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:layout.space.sm,paddingVertical:2,borderRadius:layout.radius.pill},

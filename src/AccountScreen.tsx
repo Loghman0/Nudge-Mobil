@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {Animated,AppState,BackHandler,Easing,Linking,ScrollView,StyleSheet,View,useWindowDimensions,type ScrollViewInstance} from 'react-native';
+import {Animated,AppState,BackHandler,Easing,Linking,ScrollView,StyleSheet,Text,View,useWindowDimensions,type ScrollViewInstance} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {randomUUID} from 'expo-crypto';
 import {DiscoveryApi,DiscoveryApiError,DISCOVERY_DOMAINS,DISCOVERY_MOODS,discoveryDomainLabel,type DiscoveryDomain,type DiscoveryMood,type DiscoveryProfile,type DiscoveryResponse,type NextQuestionInput,type NextQuestionResult,type SavedDiscoveryAnswer} from './discovery-api';
@@ -7,7 +7,7 @@ import {validateDiscoveryResponse} from './core/validation';
 import {previewAnswerList,type PreviewAnswers} from './preview';
 import {useNetwork} from './use-network';
 import type {DiscoveryQuestion} from './core/types';
-import {easeStandard,layout,motion,type Theme} from './theme';
+import {easeStandard,layout,motion,typography,type Theme} from './theme';
 import {Action,Card,Copy,ListRow,LoadingCard,Snackbar,StatusBanner,StatusPill,TagChip,TopBar,ui,type TopBarAction} from './components/native-ui';
 import {Confetti} from './components/Confetti';
 import {secureStorage} from './secure-storage';
@@ -37,7 +37,7 @@ import {PrivacyPolicy} from './components/PrivacyPolicy';
 import {DeleteAccount} from './components/DeleteAccount';
 
 export interface AccountScreenProps {
- theme:Theme;api:DiscoveryApi;userLabel:string;previewAnswers:PreviewAnswers;previewQuestions:readonly DiscoveryQuestion[];
+ theme:Theme;api:DiscoveryApi;userLabel:string;userEmail:string;previewAnswers:PreviewAnswers;previewQuestions:readonly DiscoveryQuestion[];
  userId:string;decisionApi:DecisionApi;accountApi:AccountApi;moreApi:MoreApi;settingsApi:SettingsApi;foundationApi:FoundationApi;onReauthenticate:()=>Promise<void>;
  provider:AuthProvider;onReauthenticateWithPassword?:(password:string)=>Promise<void>;
  onPreparePreviewClaim:()=>Promise<void>;
@@ -51,7 +51,7 @@ type Job={run:()=>Promise<unknown>;done:()=>void|Promise<void>;label:string;refr
 const site='https://projectnudge.vercel.app';
 
 /** The parent keys this component by verified account ID; account data never survives a switch. */
-export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,settingsApi,foundationApi,onReauthenticate,provider,onReauthenticateWithPassword,userLabel,previewAnswers,previewQuestions,onPreparePreviewClaim,onPreviewSaved,onSignOut,pushTarget,dailyTarget,reminderTarget,returnSequence}:AccountScreenProps){
+export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,settingsApi,foundationApi,onReauthenticate,provider,onReauthenticateWithPassword,userLabel,userEmail,previewAnswers,previewQuestions,onPreparePreviewClaim,onPreviewSaved,onSignOut,pushTarget,dailyTarget,reminderTarget,returnSequence}:AccountScreenProps){
  const {play}=useFeedback();
  const push=useNativePushControls();
  const [tab,setTab]=useState<NativePage>('today');
@@ -64,10 +64,10 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
  const [moodChoice,setMoodChoice]=useState<{value:DiscoveryMood;chosenAt:number}|null>(null);
  const mood=moodChoice?.value??null;
  const today=useRef(new Date().toDateString());
- const [showPreview,setShowPreview]=useState(true),[confirmDiscard,setConfirmDiscard]=useState(false),[confirmSignOut,setConfirmSignOut]=useState(false);
+ const [showPreview,setShowPreview]=useState(true),[confirmDiscard,setConfirmDiscard]=useState(false);
  const [previewSave,setPreviewSave]=useState<'idle'|'saving'|'failed'>('idle'),[previewError,setPreviewError]=useState('');
  const [refreshRequired,setRefreshRequired]=useState(false);
- const [toolsHeader,setToolsHeader]=useState<{title:string;back:()=>void}|null>(null),[celebrate,setCelebrate]=useState(false),[checksDue,setChecksDue]=useState(false);
+ const [toolsHeader,setToolsHeader]=useState<{title:string;back:()=>void}|null>(null),[celebrate,setCelebrate]=useState(false),[checksDue,setChecksDue]=useState(0);
  const celebratedDay=useRef<string|null>(null);
  const [snack,setSnack]=useState<string|null>(null),[savedFlash,setSavedFlash]=useState(false),[dailyDone,setDailyDone]=useState(false);
  const stageOpacity=useRef(new Animated.Value(1)).current,stageX=useRef(new Animated.Value(0)).current,stageY=useRef(new Animated.Value(0)).current;
@@ -151,7 +151,6 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
   handledReturn.current=returnSequence;
   setShowTopics(false);
   setConfirmDiscard(false);
-  setConfirmSignOut(false);
   if(dailyTarget&&dailyTarget.key!==handledDaily.current||pushTarget&&pushTarget.key!==handledDecision.current||reminderTarget&&reminderTarget.key!==handledReminder.current)return;
   setTab('today');
   scroll.current?.scrollTo({y:0,animated:false});
@@ -169,7 +168,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
  useEffect(()=>{
   if(!profile?.available||loading)return;
   let active=true;
-  void accountApi.checkins().then(result=>{if(active)setChecksDue(result.checkins.some(check=>!check.read_at));}).catch(()=>{});
+  void accountApi.checkins().then(result=>{if(active)setChecksDue(result.checkins.filter(check=>!check.read_at).length);}).catch(()=>{});
   return()=>{active=false;};
  },[profile?.available,loading,accountApi]);
  /** Confetti only for the first answer saved today, and only inside the content area. */
@@ -224,17 +223,17 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
   await perform({run:async()=>{result=await api.next(nextInput());},done:()=>{setNext(result!);setValue(null);setQuestionError('');},label:'',refreshProfile:false});
  }
   const subScreen=tab==='recent'||tab==='about'||tab==='tools'||tab==='account'||tab==='privacy'||tab==='exit';
+ const initials=(userLabel.trim().split(/\s+/).filter(Boolean).map(part=>part[0]).slice(0,2).join('')||'N').toUpperCase();
  const barTitle=tab==='today'?'Today':tab==='you'?'You':tab==='recent'?'Your answers':tab==='about'?'Your reflections':tab==='tools'?(toolPage==='foundation'?'Earlier preferences':'Tools & data'):tab==='account'?(toolsHeader?.title??'Account & settings'):tab==='privacy'?'Privacy policy':'Pause or delete';
  const barBack=tab==='today'||tab==='you'?undefined:tab==='tools'?(toolPage==='foundation'?()=>setToolPage('home'):()=>setTab('you')):tab==='account'?(toolsHeader?.back??(()=>setTab('you'))):()=>setTab('you');
  const barActions:readonly TopBarAction[]|undefined=tab==='today'?[{icon:'happy-outline',label:mood?`Mood and topic, ${DISCOVERY_MOODS.find(item=>item.id===mood)!.label} chosen`:'Mood and topic',active:!!mood,disabled,onPress:()=>setShowTopics(true)}]:undefined;
- const tabDots={today:!!(profile?.available&&next?.question&&!next.answered&&!dailyDone),you:checksDue};
+ const tabDots={today:!!(profile?.available&&next?.question&&!next.answered&&!dailyDone),you:checksDue>0};
  useEffect(()=>{const listener=BackHandler.addEventListener('hardwareBackPress',()=>{
   if(showTopics){setShowTopics(false);return true;}
-  if(tab==='account'&&confirmSignOut){setConfirmSignOut(false);return true;}
   if(tab==='recent'||tab==='about'||tab==='tools'||tab==='account'||tab==='privacy'||tab==='exit'){setTab('you');return true;}
   if(tab!=='today'){setTab('today');return true;}
   return false;
- });return()=>listener.remove();},[tab,showTopics,confirmSignOut]);
+ });return()=>listener.remove();},[tab,showTopics]);
 
  // A failed mutation keeps its exact closure, UUID, revision, payload and privacy generation.
  async function perform(job:Job):Promise<boolean>{
@@ -466,21 +465,25 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
      onFeedback={(insightId,feedback)=>{const input={requestId:randomUUID(),expectedGeneration:profile.generation,insightId,feedback};return disabled?Promise.resolve(false):perform({run:()=>api.feedback(input),done:()=>{},label:'Reflection updated.'});}}
      onSettings={settings=>disabled?Promise.resolve(false):perform({run:()=>api.settings({...settings,expectedGeneration:profile.generation}),done:()=>{setNext(null);initialQuestion.current=false;},label:'Question preferences saved.'})}
      onToday={()=>setTab('today')} onExit={()=>setTab('you')}/>}
-    {tab==='account'&&<View style={ui.stack}><Copy theme={theme} kind="muted">{userLabel}</Copy>
-     <AccountTools theme={theme} api={accountApi} onHeader={onToolsHeader} onSignOut={onSignOut} onReauthenticate={onReauthenticate} provider={provider} onReauthenticateWithPassword={onReauthenticateWithPassword} onDataChanged={privacyChanged} onTermsAccepted={reload} onDecision={id=>openDecision('journal',id)} onExit={()=>setTab('you')} onPrivacyPage={()=>setTab('privacy')} onExitPage={()=>setTab('exit')}/>
-     <Action label="Sign out" theme={theme} disabled={busy||loading} onPress={()=>setConfirmSignOut(true)}/>
-     {confirmSignOut&&<Card theme={theme}><Copy theme={theme}>Sign out on this device? Your saved answers stay in your account.</Copy><Action label="Sign out of this device" theme={theme} primary disabled={busy} onPress={()=>void signOut()}/><Action label="Stay signed in" theme={theme} disabled={busy} onPress={()=>setConfirmSignOut(false)}/></Card>}
+    {tab==='account'&&<View style={ui.stack}>
+     <AccountTools theme={theme} api={accountApi} onHeader={onToolsHeader} onSignOut={onSignOut} onReauthenticate={onReauthenticate} provider={provider} onReauthenticateWithPassword={onReauthenticateWithPassword} onDataChanged={privacyChanged} onTermsAccepted={reload} onDecision={id=>openDecision('journal',id)} onExit={()=>setTab('you')} onPrivacyPage={()=>setTab('privacy')} onExitPage={()=>setTab('exit')} checksDue={checksDue} onChecksChanged={setChecksDue}/>
     </View>}
     {tab==='privacy'&&<PrivacyPolicy theme={theme}/>}
     {tab==='exit'&&<DeleteAccount theme={theme} busy={busy} onRecordReasons={async(reasons,kind)=>{await accountApi.recordExitReasons(reasons,kind);}} onPause={()=>signOut()} onDelete={()=>deleteWithReauth()}/>}
     {tab==='you'&&<View style={ui.stack}>
-     <Copy theme={theme} kind="muted">{userLabel}</Copy>
-     <ListRow divider icon="sparkles-outline" label="Your reflections" description="What Nudge has noticed, plus your question preferences." theme={theme} onPress={()=>setTab('about')}/>
-     <ListRow divider icon="reader-outline" label="Your answers" description="Review, correct or remove anything you saved." theme={theme} onPress={()=>setTab('recent')}/>
-     <ListRow divider icon="grid-outline" label="Tools & data" description="Memories, patterns, circles and your data." theme={theme} onPress={()=>setTab('tools')}/>
-     <ListRow divider icon="settings-outline" label="Account & settings" description="Profile, privacy, terms and sign out." theme={theme} onPress={()=>setTab('account')}/>
-     <ListRow divider icon="document-text-outline" label="Privacy policy" description="What we collect, why, and the controls you have." theme={theme} onPress={()=>setTab('privacy')}/>
-     <ListRow divider icon="exit-outline" label="Pause or delete account" description="Take a break, or leave for good. Tell us why first." theme={theme} onPress={()=>setTab('exit')}/>
+     <View style={styles.youHeader}>
+      <View style={[styles.avatar,{backgroundColor:theme.highlightSurface}]}><Text style={[typography.cardTitle,{color:theme.accent}]}>{initials}</Text></View>
+      <View style={styles.youHeaderText}>
+       <Copy theme={theme} kind="title">{userLabel}</Copy>
+       {!!userEmail&&<Copy theme={theme} kind="caption">{userEmail}</Copy>}
+      </View>
+     </View>
+     <ListRow divider icon="sparkles-outline" label="Your reflections" description="Notices & preferences" theme={theme} onPress={()=>setTab('about')}/>
+     <ListRow divider icon="reader-outline" label="Your answers" description="Review saved answers" theme={theme} onPress={()=>setTab('recent')}/>
+     <ListRow divider icon="grid-outline" label="Tools & data" description="Memories & data" theme={theme} onPress={()=>setTab('tools')}/>
+     <ListRow divider icon="settings-outline" label="Account & settings" description="Profile & privacy" status={checksDue>0?{tone:'due',text:`${checksDue} due`}:undefined} theme={theme} onPress={()=>setTab('account')}/>
+     <ListRow divider icon="document-text-outline" label="Privacy policy" description="What we collect" theme={theme} onPress={()=>setTab('privacy')}/>
+     <ListRow divider icon="exit-outline" label="Pause or delete" description="Leave Nudge" theme={theme} onPress={()=>setTab('exit')}/>
     </View>}
     </>}
    </View>
@@ -516,4 +519,7 @@ const styles=StyleSheet.create({
  todayCard:{flex:1,minHeight:0},
  answerFooter:{borderTopWidth:1,paddingHorizontal:layout.gutter,paddingVertical:layout.space.sm},
  answerFooterContent:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',flexDirection:'row',gap:layout.space.sm},
+ youHeader:{flexDirection:'row',alignItems:'center',gap:layout.space.md,paddingVertical:layout.space.xs},
+ avatar:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},
+ youHeaderText:{flex:1,gap:2},
 });
