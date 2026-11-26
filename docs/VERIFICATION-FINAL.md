@@ -66,6 +66,45 @@ device are marked DEVICE-PENDING and listed in the regression checklist.
 - [ ] Offline banner + Retry; skeleton timing on slow network
 - [ ] 360×640 / 393×852 / 412×915 dp fit without scrolling (keyboard excepted)
 
+## Round 11 (2026-11-26, isolated AVD `nudge-test`, release APK)
+
+Owner feedback addressed on the emulator; captures in `docs/after/`:
+
+- **Launcher icon halo.** The adaptive icon is white *n* on a transparent
+  foreground over `#355db9` (regenerated via `scripts/make-icon-foreground.mjs`,
+  93% scale inside the safe zone). The pale circle on the home screen is the
+  Android 16 launcher's own backdrop for non-themed icons — Camera and Clock show
+  the identical ring, and the app drawer renders Nudge as a full blue circle
+  (`117`, `120`). No asset defect; nothing app-side to change.
+- **Opening animation kept.** The launch window is plain blue (splash theme), then
+  `OpeningMotion` plays the white-n beat (mark rises 16→0, scales
+  0.78→1.07→0.97→1) with the wordmark fading in, then the Today skeleton (`q2`–`q5`).
+- **Terms are mandatory.** The sheet no longer has Close, backdrop dismissal,
+  Android-back dismissal or "Not now"; both toggles must be on before
+  "Agree & continue" enables, and every action stays disabled while the sheet is
+  up (`146` off, `148` ready, `149` back press ignored). Verified with a
+  temporary prompt trigger; the build forcing it was reverted — the final APK
+  shows it only when the server policy version changes. The owner's account was
+  not used to accept anything.
+- **No answered-card flash.** `saveAnswer` no longer marks the current question
+  answered, so saving goes straight to the prefetched next question (`save1`–
+  `124`) with no "One more question" frame and no skeleton.
+- **Decide buttons visible.** `Add option` and `Choose one priority` previously
+  used the quiet (transparent) style; they now share the bordered card style and
+  render correctly (`125`).
+- **Check-in prompt after a choice.** Once a choice is saved and phone
+  notifications are off, a "Check in tomorrow?" sheet offers "Enable
+  notifications" / "Not now" (`139`). Enable triggers the OS permission dialog
+  (`141`); granting re-pins the server reminder to +24 h (`api.reminder`), which
+  the hourly `native-checkins` worker delivers. A denial shows "Phone
+  notifications are off. Turn them on in Android settings..." (`143`, `145`).
+  The earlier local-timer scheduler was removed: the DB trigger already sets
+  `reminder_enabled` +24 h on decide, so a local copy would double-deliver.
+- **Skeletons.** Only the cold-start Today skeleton renders (`136`); no skeleton
+  during saves, transitions or tab changes, and no fake loading states.
+
+`npx tsc --noEmit` clean; `npm test` 115/115.
+
 ## Emulator run (2026-11-26, isolated AVD `nudge-test`)
 Pixel 5 profile, 1080×2340 @440dpi (393×852 dp), API 36 x86_64, `com.projectnudge.app`
 debug build served by Metro. `pm clear` is allowed only on this isolated AVD.

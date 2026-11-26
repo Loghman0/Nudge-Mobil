@@ -55,7 +55,7 @@ export function DecisionForm({theme,api,draft,onChange,onCreate,disabled,error,o
    {draft.options.length>4
     ? <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} style={styles.optionList} contentContainerStyle={ui.smallStack}>{optionRows}</ScrollView>
     : <View style={ui.smallStack}>{optionRows}</View>}
-   {draft.options.length<8&&<Action icon="add" variant="quiet" label="Add option" theme={theme} disabled={disabled} onPress={()=>patch({options:[...draft.options,'']})}/>}
+   {draft.options.length<8&&<Action icon="add" label="Add option" theme={theme} disabled={disabled} onPress={()=>patch({options:[...draft.options,'']})}/>}
    <View accessibilityRole="radiogroup" accessibilityLabel="Setting" style={styles.chips}>
     {settingChoices.map(choice=><SettingChip key={choice.id} label={choice.label} theme={theme} disabled={disabled} selected={!customSetting&&draft.domain.trim().toLowerCase()===choice.domain.toLowerCase()}
      onPress={()=>{setCustomSetting(false);patch({domain:choice.domain,category:choice.category});setSuggestions(null);}}/>)}

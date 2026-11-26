@@ -103,7 +103,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
  },[profile?.available,accountHasAnswers,preview.length,onPreviewSaved]);
  const {online,reconnectTick}=useNetwork();
  
- const disabled=busy||loading||!!retryJob||needsTerms||needsAuth||refreshRequired;
+ const disabled=busy||loading||!!retryJob||needsTerms||needsAuth||refreshRequired||!!termsPrompt;
  const fatal=!loading&&!profile&&!!error;
  useEffect(()=>{
   const listener=AppState.addEventListener('change',state=>{
@@ -364,7 +364,6 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
    }
    counts.current={sessionAnswers:counts.current.sessionAnswers+1,consecutiveSkips:response.kind==='skip'?counts.current.consecutiveSkips+1:0};
    setValue(null);setQuestionError('');setSavedFlash(response.kind!=='skip');
-   setNext(current=>current?{...current,answered:true}:current);
    if(response.kind==='skip')setSnack('Question skipped');
    else{void celebrateFirstAnswer();void markDailyDone();}
    // Reserve the next question now, so the card can slide straight into it.
@@ -456,7 +455,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
   openDecision('journal',pushTarget.id);
  },[pushTarget,busy,loading]);
  async function privacyChanged(){await onPreviewSaved();setNext(null);setValue(null);setRetryJob(null);initialQuestion.current=false;await reload();}
- const showMain=useSkeleton(loading),showQuestion=useSkeleton(busy&&!next);
+ const showMain=useSkeleton(loading);
  const bottomTab:BottomTab=tab==='today'?'today':tab==='decide'?(decisionTarget.mode==='journal'?'journal':'decide'):'you';
  return <View style={styles.shell}><View style={styles.region}><ScreenTransition identity={subScreen?`${tab}/${toolsHeader?.title??''}`:tab} mode={subScreen?'push':'fade'}>
   {tab==='decide'?<DecisionScreen key={decisionTarget.key} theme={theme} api={decisionApi} settingsApi={settingsApi} userId={userId} sessionMood={mood} onMoodChange={chooseMood} initialMode={decisionTarget.mode} initialDecisionId={decisionTarget.id} onExit={()=>setTab('today')}/>:tab==='tools'?<View style={styles.page}><TopBar theme={theme} title={barTitle} onBack={barBack}/>{toolPage==='foundation'?<FoundationTools theme={theme} api={foundationApi} onBack={()=>setToolPage('home')} onSaved={()=>void refresh().catch(report)}/>:<MoreTools theme={theme} api={moreApi} userId={userId} onOpenDecision={id=>openDecision('journal',id)} onFoundation={()=>setToolPage('foundation')} onExit={()=>setTab('you')}/>}</View>:<View style={styles.page}><TopBar theme={theme} title={barTitle} onBack={barBack} actions={barActions}/><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[styles.scroll,tab==='today'&&styles.scrollFill]}>
@@ -480,7 +479,6 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
      {confirmDiscard&&<View style={ui.stack}><Copy theme={theme}>Clear these unsaved answers from this device? Your account stays as it is.</Copy><Action label="Clear them" theme={theme} disabled={disabled} onPress={()=>void discardPreview()}/><Action label="Keep them" theme={theme} disabled={disabled} onPress={()=>setConfirmDiscard(false)}/></View>}
     </Card>}
     {tab==='today'&&profile?.available&&!previewNeedsSave&&<View style={styles.todayBody}>
-     {showQuestion&&<TodaySkeleton theme={theme}/>}
      {answeredToday>=dailyGoal?<Card theme={theme} variant="task" style={styles.todayCard}>
       <TagChip theme={theme} icon="sparkles-outline" label="All done"/>
       <Copy theme={theme} kind="hero">Done for today</Copy>
@@ -510,7 +508,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
       <Copy theme={theme} kind="muted">{next.reason==='pause'?'Your answers are saved.':'No new questions right now.'}</Copy>
       {next.reason==='pause'&&<Action label="One more question" theme={theme} disabled={disabled} onPress={()=>ask(false,false,true)}/>}
       {next.reason!=='pause'&&<Action label="Choose a topic" theme={theme} disabled={disabled} onPress={()=>setShowTopics(true)}/>}
-     </Card>:!next&&!busy&&!loading?<Card theme={theme} variant="task" style={styles.todayCard}>
+     </Card>:!next&&!loading?<Card theme={theme} variant="task" style={styles.todayCard}>
       <Copy theme={theme} kind="hero">Today’s question</Copy>
       <Action label="Open question" theme={theme} primary disabled={disabled} onPress={()=>ask(true)}/>
      </Card>:null}
@@ -543,7 +541,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
     </FadeIn>}
    </View>
   </ScrollView></View>}
-  {tab==='today'&&!previewNeedsSave&&next?.question&&!next.answered&&!showQuestion&&<View style={[styles.answerFooter,{backgroundColor:theme.surface,borderColor:theme.line}]}><View style={styles.answerFooterContent}>
+  {tab==='today'&&!previewNeedsSave&&next?.question&&!next.answered&&<View style={[styles.answerFooter,{backgroundColor:theme.surface,borderColor:theme.line}]}><View style={styles.answerFooterContent}>
    {next.question.allowedResponses.includes('skip')&&<View style={{flex:1}}><Action label="Skip" variant="quiet" hint="Skip without adding a preference." theme={theme} disabled={disabled} onPress={()=>saveAnswer({kind:'skip'},'up')}/></View>}
    <View style={{flex:2}}><Action label={savedFlash?'Saved':'Save'} theme={theme} primary selected={savedFlash} busy={busy} disabled={disabled||!value} onPress={()=>saveAnswer()}/></View>
   </View></View>}
@@ -552,14 +550,13 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
   {celebrate&&<Confetti theme={theme} onDone={()=>setCelebrate(false)}/>}
   </View>
   {profile&&<TopicSheet visible={showTopics} topic={topic} mode={mode} mood={mood} profile={profile} theme={theme} disabled={disabled} onClose={()=>setShowTopics(false)} onApply={applyQuestionSettings}/>}
-  <ActionMenu visible={!!termsPrompt} title="Your agreement" theme={theme} onClose={()=>{if(!termsBusy)setTermsPrompt(null);}} footer={
+  <ActionMenu visible={!!termsPrompt} dismissible={false} title="Your agreement" theme={theme} onClose={()=>{}} footer={
    <>
     {termsError?<StatusBanner tone="danger" theme={theme}>{termsError}</StatusBanner>:null}
-    <Action label="Save" theme={theme} primary busy={termsBusy} disabled={!termsEligible||!termsAccepted||termsBusy} onPress={()=>void saveTerms()}/>
-    <Action label="Not now" theme={theme} variant="quiet" disabled={termsBusy} onPress={()=>setTermsPrompt(null)}/>
+    <Action label="Agree & continue" theme={theme} primary busy={termsBusy} disabled={!termsEligible||!termsAccepted||termsBusy} onPress={()=>void saveTerms()}/>
    </>
   }>
-   <Copy theme={theme}>Accept the current Terms and Privacy policy to keep using Nudge.</Copy>
+   <Copy theme={theme}>Nudge needs your agreement before you can continue. Accept the current Terms and Privacy policy and confirm your age.</Copy>
    <ListRow label="Read terms" theme={theme} icon="document-text-outline" onPress={()=>openLegal('/terms')}/>
    <ListRow label="Read privacy policy" theme={theme} icon="shield-checkmark-outline" onPress={()=>openLegal('/privacy')}/>
    <ListRow label={`I am ${termsPrompt?.minimumAge??16} or older`} theme={theme} toggle={{value:termsEligible,onChange:setTermsEligible}}/>

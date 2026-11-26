@@ -46,7 +46,14 @@ export function OpeningMotion({theme, onComplete}: {
     beat.interpolate({inputRange: [0, from, to, 1], outputRange: [0, 0, 1, 1]});
   const markStyle = reduced ? undefined : {
     opacity: beat.interpolate({inputRange: [0, 0.16, 1], outputRange: [0, 1, 1]}),
-    transform: [{scale: beat.interpolate({inputRange: [0, 0.55, 0.78, 1], outputRange: [0.8, 1.07, 0.97, 1]})}],
+    transform: [
+      {translateY: beat.interpolate({inputRange: [0, 0.5, 1], outputRange: [16, 0, 0]})},
+      {scale: beat.interpolate({inputRange: [0, 0.55, 0.78, 1], outputRange: [0.78, 1.07, 0.97, 1]})},
+    ],
+  };
+  const wordmarkStyle = reduced ? undefined : {
+    opacity: reveal(0.3, 0.85),
+    transform: [{translateY: beat.interpolate({inputRange: [0, 0.55, 1], outputRange: [12, 0, 0]})}],
   };
 
   return <Animated.View
@@ -54,9 +61,9 @@ export function OpeningMotion({theme, onComplete}: {
     style={[StyleSheet.absoluteFill, styles.overlay, {backgroundColor: theme.accent, opacity: reduced ? 0 : opacity}]}
   >
     <Animated.View pointerEvents="none" style={markStyle}>
-      <Image accessible={false} source={require('../../assets/adaptive-icon.png')} style={styles.mark}/>
+      <Image accessible={false} source={require('../../assets/mark-white.png')} style={styles.mark}/>
     </Animated.View>
-    <Animated.Text accessible={false} style={[styles.wordmark, {color: theme.onAccent, opacity: reduced ? 1 : reveal(0.3, 0.85)}]}>Nudge</Animated.Text>
+    <Animated.Text accessible={false} style={[styles.wordmark, {color: theme.onAccent, opacity: reduced ? 1 : undefined}, wordmarkStyle]}>Nudge</Animated.Text>
   </Animated.View>;
 }
 

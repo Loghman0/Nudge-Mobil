@@ -15,6 +15,8 @@ import {SettingsTools} from './SettingsTools';
 import {JournalFilters,journalStatusLabel,categoryLabel,type JournalFilterValue} from './components/JournalFilters';
 import {ReminderSheet} from './components/ReminderSheet';
 import {SavedPriorities} from './components/SavedPriorities';
+import {useNativePushControls} from './use-native-push';
+import * as Notifications from 'expo-notifications';
 import type {DiscoveryMood} from './core/types';
 
 const deviceDrafts=new DecisionDraftRepository(secureStorage);
@@ -30,6 +32,8 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
  const [moreActions,setMoreActions]=useState(false);
  const [page,setPage]=useState<JournalPage|null>(null),[query,setQuery]=useState(''),[filter,setFilter]=useState<DecisionStatus|undefined>(),[category,setCategory]=useState<SettingCategory|undefined>(),[filters,setFilters]=useState(false),[searchOpen,setSearchOpen]=useState(false);
  const [showReminder,setShowReminder]=useState(false),[confirmAbandon,setConfirmAbandon]=useState(false);
+ const [checkinAsk,setCheckinAsk]=useState<string|null>(null),[checkinBusy,setCheckinBusy]=useState(false);
+ const pushControls=useNativePushControls();
  const [showPriority,setShowPriority]=useState(false),[priority,setPriority]=useState('');
  const appliedJournal=useRef<JournalInput>({});
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[retry,setRetry]=useState<Job|null>(null),[needsReload,setNeedsReload]=useState(false),[pending,setPending]=useState<PendingCreate|null>(null),[deviceReady,setDeviceReady]=useState(false);
@@ -146,7 +150,22 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
   const goal=priority.trim();
   await perform({run:()=>settingsApi.rememberPriority(domain,category,goal),done:async()=>{setShowPriority(false);setPriority('');},retrySafe:true,label:'Priority saved in Saved settings.'});
  }
- async function choose(){if(!record||!choice)return;const id=record.id,option=choice;await perform({run:()=>api.choose(id,option),done:async()=>{setChoice(null);const result=await api.get(id);if(alive.current)setRecord(result);},retrySafe:true,label:'Choice saved.'});}
+ async function choose(){if(!record||!choice)return;const id=record.id,option=choice,label=record.decision_options.find(item=>item.id===option)?.label??'';await perform({run:()=>api.choose(id,option),done:async()=>{setChoice(null);const result=await api.get(id);if(alive.current){setRecord(result);if(result.status==='decided'&&pushControls&&pushControls.permission!=='granted')setCheckinAsk(label);}},retrySafe:true,label:'Choice saved.'});}
+ /** The honest moment to offer a check-in: right after a choice is saved. */
+ async function enableCheckin(){
+  if(!checkinAsk||!record)return;
+  const id=record.id;setCheckinBusy(true);setError('');
+  try{
+   const zone=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';}catch{return 'UTC';}})();
+   await pushControls?.enable({timeZone:zone,quietStart:0,quietEnd:0},true);
+   const os=await Notifications.getPermissionsAsync();
+   if(os.status!=='granted'){setError('Phone notifications are off. Turn them on in Android settings and Nudge can check in tomorrow.');return;}
+   await api.reminder(id,{enabled:true,dueAt:new Date(Date.now()+86400000).toISOString()});
+   const result=await api.get(id);
+   if(alive.current){setRecord(result);setNotice('Nudge will check in tomorrow.');}
+  }catch(reason){report(reason);}
+  finally{if(alive.current){setCheckinBusy(false);setCheckinAsk(null);}}
+ }
  async function reflect(){if(!record||rating===null)return;const id=record.id,input={...followups,rating,notes};await perform({run:()=>api.reflect(id,input),done:async()=>{setShowReflection(false);const result=await api.get(id);if(alive.current)setRecord(result);},retrySafe:true,label:'Reflection saved.'});}
  async function scheduleAt(dueAt:string|null){if(!record)return;const id=record.id,input={enabled:dueAt!==null,dueAt};setShowReminder(false);await perform({run:()=>api.reminder(id,input),done:async()=>{const result=await api.get(id);if(alive.current)setRecord(result);},retrySafe:false,label:dueAt===null?'Check-in turned off.':'Check-in scheduled.'});}
  async function schedule(days:number|null){await scheduleAt(days===null?null:new Date(Date.now()+days*86400000).toISOString());}
@@ -208,6 +227,14 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
   <ReminderSheet visible={showReminder} dueAt={record?.reflection_due_at??null} theme={theme} busy={busy} onClose={()=>setShowReminder(false)} onSave={dueAt=>void scheduleAt(dueAt)}/>
 
   <ActionMenu visible={confirmAbandon} title="Set this decision aside?" theme={theme} onClose={()=>{if(!busy)setConfirmAbandon(false);}}><Copy theme={theme}>Keep it in your journal without choosing an option.</Copy><Action label="Let it go" theme={theme} primary busy={busy} onPress={()=>void abandon()}/><Action label="Keep deciding" theme={theme} disabled={busy} onPress={()=>setConfirmAbandon(false)}/></ActionMenu>
+  <ActionMenu visible={!!checkinAsk} title="Check in tomorrow?" theme={theme} onClose={()=>{if(!checkinBusy)setCheckinAsk(null);}} footer={
+   <>
+    <Action label="Enable notifications" theme={theme} primary busy={checkinBusy} disabled={checkinBusy} onPress={()=>void enableCheckin()}/>
+    <Action label="Not now" theme={theme} disabled={checkinBusy} onPress={()=>setCheckinAsk(null)}/>
+   </>
+  }>
+   <Copy theme={theme}>Allow notifications and Nudge will ask how this felt tomorrow. That is how it learns whether the choice worked.</Copy>
+  </ActionMenu>
  </View>;
 }
 function DecisionEvidence({theme,record,disabled,onRefresh,onCopy,onPrioritize}:{theme:Theme;record:DecisionRecord;disabled:boolean;onRefresh:()=>void;onCopy:()=>void;onPrioritize:()=>void}){
