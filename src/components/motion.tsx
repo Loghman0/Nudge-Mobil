@@ -5,7 +5,8 @@ import {easeStandard,motion} from '../theme';
 const MotionContext=createContext(true);
 export const useReducedMotion=()=>useContext(MotionContext);
 export function MotionProvider({children}:{children:ReactNode}){
- const [reduced,setReduced]=useState(true);
+ // Starts false: the opening beat must play, and a one-frame guess of "reduced" would end it at once.
+ const [reduced,setReduced]=useState(false);
  useEffect(()=>{let active=true;void AccessibilityInfo.isReduceMotionEnabled().then(value=>{if(active)setReduced(value);}).catch(()=>{});const listener=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);return()=>{active=false;listener.remove();};},[]);
  return <MotionContext.Provider value={reduced}>{children}</MotionContext.Provider>;
 }

@@ -28,6 +28,7 @@ module.exports=config=>{
   set(splash,'android:windowSplashScreenBackground','@color/splashscreen_background');
   set(splash,'android:windowSplashScreenAnimatedIcon','@drawable/nudge_transparent');
   set(splash,'android:windowSplashScreenIconBackgroundColor','@color/splashscreen_background');
+  set(splash,'android:windowLightStatusBar','false');
   return result;
  });
  // The template placeholder image is not used by the Nudge launcher icon.

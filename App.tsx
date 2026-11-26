@@ -209,7 +209,7 @@ function NativePreview(){
   void secureStorage.setItem(DRAFT_KEY,JSON.stringify(value)).catch(()=>setError('Could not save your preview on this device. Try again.'));
  }
  return <NativePushContext.Provider value={push}><SafeAreaView style={styles.safe} edges={['top','bottom','left','right']}>
-  <StatusBar style="dark"/>
+  <StatusBar style={opening?'light':'dark'}/>
   <View style={base.appSurface} pointerEvents={opening?'none':'auto'} accessibilityElementsHidden={opening} importantForAccessibility={opening?'no-hide-descendants':'auto'}>
   {(Gallery||(!auth.session&&auth.ready))&&<TopBar theme={theme} actions={!Gallery&&screen.kind==='question'?[{icon:'log-in-outline',label:'Sign in',onPress:()=>{setSignInOnly(true);setScreen({kind:'results'});}}]:undefined}/>}
   {auth.error?<Text accessibilityLiveRegion="assertive" style={[styles.body,{paddingHorizontal:layout.space.lg}]}>{auth.error}</Text>:null}
@@ -258,7 +258,7 @@ function NativePreview(){
    {question.allowedResponses.includes('skip')&&<View style={base.neutralChoice}><Action label="Skip" hint="Skip this question without adding a preference." theme={theme} onPress={()=>void commit({kind:'skip'})}/></View>}
   </View></View>}
   </View>
-  {opening&&<OpeningMotion key={returnSequence} ready={auth.ready&&draftReady&&iconsReady} theme={theme} onComplete={closeOpening}/>}
+  {opening&&<OpeningMotion key={returnSequence} theme={theme} onComplete={closeOpening}/>}
  </SafeAreaView></NativePushContext.Provider>;
 }
 export default function App(){return <SafeAreaProvider><MotionProvider><FeedbackProvider><NativePreview/></FeedbackProvider></MotionProvider></SafeAreaProvider>;}

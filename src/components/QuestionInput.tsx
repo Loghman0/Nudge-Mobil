@@ -27,7 +27,7 @@ export function QuestionInput({question,value,onChange,theme,disabled=false,writ
   onChange({kind:'ranking',groups:groups.flat().includes(id)?without:[...without,[id]]});
  }
  const promptSize=question.prompt.length>110?20:question.prompt.length>60?22:24;
- const prompt=<Text accessibilityRole="header" numberOfLines={layout==='fill'?3:undefined}
+ const prompt=<Text accessibilityRole="header" numberOfLines={layout==='fill'?4:undefined}
   style={[typography.question,{fontSize:promptSize,lineHeight:promptSize+8,color:theme.text}]}>{question.prompt}</Text>;
  const choices=question.format==='choice'?question.choices?.map((choice,index)=>{
   const chosen=multi?picked.includes(choice.id):value?.kind==='choice'&&value.optionId===choice.id;
@@ -37,9 +37,11 @@ export function QuestionInput({question,value,onChange,theme,disabled=false,writ
  }):null;
  const ranking=question.format==='ranking'?<View style={ui.stack}>
   <Copy theme={theme} kind="muted">Tap in your preferred order. Tap again to remove.</Copy>
-  {question.choices?.map(choice=>{const index=groups.findIndex(group=>group.includes(choice.id));return <Choice key={choice.id} label={`${index>=0?`${index+1}. `:''}${choice.label}`} theme={theme} disabled={disabled} style={{minHeight:optionMinHeight}} selected={index>=0} onPress={()=>rank(choice.id)}/>;})}
+  {question.choices?.map(choice=>{const index=groups.findIndex(group=>group.includes(choice.id));const chosen=index>=0;
+   const full=!!question.ranking&&groups.flat().length>=Math.min(question.ranking.max,question.choices!.length);
+   return <Choice key={choice.id} label={`${chosen?`${index+1}. `:''}${choice.label}`} theme={theme} disabled={disabled||(!chosen&&full)} style={{minHeight:optionMinHeight}} selected={chosen} onPress={()=>rank(choice.id)}/>;})}
   {question.ranking?.allowTies&&groups.length>1&&<Action label="Tie the last two places" theme={theme} disabled={disabled} onPress={()=>onChange({kind:'ranking',groups:[...groups.slice(0,-2),[...groups[groups.length-2],...groups[groups.length-1]]]})}/>}
-  <Copy theme={theme} kind="muted" live>{groups.length?describeDiscoveryResponse(question,{kind:'ranking',groups}):'No order selected'}</Copy>
+  <Copy theme={theme} kind="muted" live>{groups.length?describeDiscoveryResponse(question,{kind:'ranking',groups}):`Choose up to ${Math.min(question.ranking?.max??question.choices?.length??0,question.choices?.length??0)}`}</Copy>
  </View>:null;
  const scrollable=layout==='fill'&&(question.format==='choice'||question.format==='ranking');
  const optionBody=question.format==='choice'?choices:ranking;

@@ -8,7 +8,7 @@ import {previewAnswerList,type PreviewAnswers} from './preview';
 import {useNetwork} from './use-network';
 import type {DiscoveryQuestion} from './core/types';
 import {easeStandard,layout,motion,typography,type Theme} from './theme';
-import {Action,Card,Copy,ListRow,Snackbar,StatusBanner,StatusPill,TagChip,TopBar,ui,type TopBarAction} from './components/native-ui';
+import {Action,ActionMenu,Card,Copy,ListRow,Snackbar,StatusBanner,StatusPill,TagChip,TopBar,ui,type TopBarAction} from './components/native-ui';
 import {Confetti} from './components/Confetti';
 import {secureStorage} from './secure-storage';
 import {ProfilePanel} from './components/ProfilePanel';
@@ -50,6 +50,12 @@ export interface AccountScreenProps {
 }
 type Job={run:()=>Promise<unknown>;done:()=>void|Promise<void>;label:string;refreshProfile?:boolean};
 const site='https://projectnudge.vercel.app';
+/** A full day of answers is generous, but still a stopping point. */
+const dailyGoal=20;
+function countTodayAnswers(answers:readonly SavedDiscoveryAnswer[]){
+ const day=new Date().toDateString();
+ return new Set(answers.filter(answer=>answer.response.kind!=='skip'&&new Date(answer.answeredAt).toDateString()===day).map(answer=>answer.id)).size;
+}
 
 /** The parent keys this component by verified account ID; account data never survives a switch. */
 export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,settingsApi,foundationApi,onReauthenticate,provider,onReauthenticateWithPassword,userLabel,userEmail,previewAnswers,previewQuestions,onPreparePreviewClaim,onPreviewSaved,onSignOut,pushTarget,dailyTarget,reminderTarget,returnSequence}:AccountScreenProps){
@@ -68,11 +74,13 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
  const [showPreview,setShowPreview]=useState(true),[confirmDiscard,setConfirmDiscard]=useState(false);
  const [previewSave,setPreviewSave]=useState<'idle'|'saving'|'failed'>('idle'),[previewError,setPreviewError]=useState('');
  const [refreshRequired,setRefreshRequired]=useState(false);
- const [toolsHeader,setToolsHeader]=useState<{title:string;back:()=>void}|null>(null),[celebrate,setCelebrate]=useState(false),[checksDue,setChecksDue]=useState(0);
+ const [toolsHeader,setToolsHeader]=useState<{title:string;back:()=>void}|null>(null),[celebrate,setCelebrate]=useState(false),[checksDue,setChecksDue]=useState(0),[youHintSeen,setYouHintSeen]=useState<boolean|null>(null);
+ const [termsPrompt,setTermsPrompt]=useState<{version:string;minimumAge:number}|null>(null),[termsEligible,setTermsEligible]=useState(false),[termsAccepted,setTermsAccepted]=useState(false),[termsBusy,setTermsBusy]=useState(false),[termsError,setTermsError]=useState('');
+ const termsAsked=useRef(false);
  const celebratedDay=useRef<string|null>(null);
  const [snack,setSnack]=useState<string|null>(null),[savedFlash,setSavedFlash]=useState(false),[dailyDone,setDailyDone]=useState(false);
  const stageOpacity=useRef(new Animated.Value(1)).current,stageX=useRef(new Animated.Value(0)).current,stageY=useRef(new Animated.Value(0)).current;
- const lastSaved=useRef<{questionId:string;answerId:string;revision:number}|null>(null),lastSavedQuestion=useRef<NextQuestionResult|null>(null),prefetched=useRef<NextQuestionResult|null>(null),answeredNotice=useRef('');
+ const lastSaved=useRef<{questionId:string;answerId:string;revision:number}|null>(null),lastSavedQuestion=useRef<NextQuestionResult|null>(null),prefetched=useRef<NextQuestionResult|null>(null),answeredNotice=useRef(''),autoContinues=useRef(0);
  const reduced=useReducedMotion(),profileRef=useRef(profile),{height:windowHeight}=useWindowDimensions();
  profileRef.current=profile;
  const compactToday=windowHeight<700;
@@ -192,6 +200,42 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
   await secureStorage.setItem('nudge.daily.done.v1.'+userId,day).catch(()=>{});
  }
  useEffect(()=>{let active=true;void secureStorage.getItem('nudge.daily.done.v1.'+userId).then(day=>{if(active)setDailyDone(day===new Date().toDateString());}).catch(()=>{});return()=>{active=false;};},[userId]);
+ /** One-time pointer from the first saved answer to Your answers. */
+ useEffect(()=>{let active=true;void secureStorage.getItem('nudge.youhint.v1.'+userId).then(value=>{if(active)setYouHintSeen(value==='seen');}).catch(()=>{if(active)setYouHintSeen(false);});return()=>{active=false;};},[userId]);
+ const hasAnswers=!!profile?.available&&profile.answers.some(answer=>answer.response.kind!=='skip');
+ const youHint=youHintSeen===false&&hasAnswers;
+ const answeredToday=profile?.available?countTodayAnswers(profile.answers):0;
+ useEffect(()=>{if(tab!=='you'||!youHint||youHintSeen!==false)return;setYouHintSeen(true);void secureStorage.setItem('nudge.youhint.v1.'+userId,'seen').catch(()=>{});},[tab,youHint,youHintSeen,userId]);
+ /** A new or updated agreement is offered right after the account loads, never inside a hidden menu. */
+ useEffect(()=>{
+  if(termsAsked.current||!profile?.available||loading||previewNeedsSave)return;
+  termsAsked.current=true;let active=true;
+  void accountApi.profile().then(snapshot=>{
+   if(active&&mounted.current&&snapshot.profile.terms_version!==snapshot.policyVersion)setTermsPrompt({version:snapshot.policyVersion,minimumAge:snapshot.minimumAge});
+  }).catch(()=>{});
+  return()=>{active=false;};
+ },[profile?.available,loading,previewNeedsSave,accountApi]);
+ async function saveTerms(){
+  if(!termsPrompt||!termsEligible||!termsAccepted||termsBusy)return;
+  setTermsBusy(true);setTermsError('');
+  try{
+   await accountApi.terms(termsPrompt.version,true,true);
+   if(!mounted.current)return;
+   setTermsPrompt(null);setTermsEligible(false);setTermsAccepted(false);setNotice('Your agreement is saved.');
+   void reload();
+  }catch(reason){if(mounted.current)setTermsError(reason instanceof Error?reason.message:'Could not save your agreement. Try again.');}
+  finally{if(mounted.current)setTermsBusy(false);}
+ }
+ function openLegal(path:string){void Linking.openURL('https://projectnudge.vercel.app'+path).catch(()=>setTermsError('Could not open your browser. Try again.'));}
+ /** The pause after a few answers is an invitation, not a stop; Today keeps serving until the daily goal. */
+ useEffect(()=>{if(next?.question||next?.reason==='exhausted')autoContinues.current=0;},[next]);
+ useEffect(()=>{
+  if(tab!=='today'||disabled||loading||busy||!online)return;
+  if(!profile?.available||answeredToday>=dailyGoal)return;
+  if(!next||next.question||next.reason!=='pause'||autoContinues.current>=3)return;
+  autoContinues.current+=1;
+  ask(false,false,true);
+ },[tab,disabled,loading,busy,online,profile?.available,answeredToday,next]);
  /** Slide the card out, swap in the next question, then settle it back. */
  function transitionStage(direction:'left'|'up',update:()=>void){
   if(reduced){
@@ -214,7 +258,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
    ]).start();
   });
  }
- function nextInput(daily=false,change=false,continueAfterPause=false){
+ function nextInput(daily=false,change=false,continueAfterPause=true){
   const current=profileRef.current;
   return {requestId:randomUUID(),expectedGeneration:current?.generation??0,daily,change,topic,mode,mood,localHour:new Date().getHours(),...counts.current,continueAfterPause};
  }
@@ -228,7 +272,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
  const barTitle=tab==='today'?'Today':tab==='you'?'You':tab==='recent'?'Your answers':tab==='about'?'Your reflections':tab==='tools'?(toolPage==='foundation'?'Earlier preferences':'Tools & data'):tab==='account'?(toolsHeader?.title??'Account & settings'):tab==='privacy'?'Privacy policy':'Pause or delete';
  const barBack=tab==='today'||tab==='you'?undefined:tab==='tools'?(toolPage==='foundation'?()=>setToolPage('home'):()=>setTab('you')):tab==='account'?(toolsHeader?.back??(()=>setTab('you'))):()=>setTab('you');
  const barActions:readonly TopBarAction[]|undefined=tab==='today'?[{icon:'happy-outline',label:mood?`Mood and topic, ${DISCOVERY_MOODS.find(item=>item.id===mood)!.label} chosen`:'Mood and topic',active:!!mood,disabled,onPress:()=>setShowTopics(true)}]:undefined;
- const tabDots={today:!!(profile?.available&&next?.question&&!next.answered&&!dailyDone),you:checksDue>0};
+ const tabDots={today:!!(profile?.available&&next?.question&&!next.answered&&!dailyDone),you:checksDue>0||youHint};
  useEffect(()=>{const listener=BackHandler.addEventListener('hardwareBackPress',()=>{
   if(showTopics){setShowTopics(false);return true;}
   if(tab==='recent'||tab==='about'||tab==='tools'||tab==='account'||tab==='privacy'||tab==='exit'){setTab('you');return true;}
@@ -271,6 +315,8 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
    localHour:new Date().getHours(),...counts.current,continueAfterPause,notificationQuestion};
   let result:NextQuestionResult;
   void perform({run:async()=>{await accountApi.syncDeviceTimezone();result=await api.next(input);},done:()=>{
+   // A fresh request always ends fully visible, even if a previous transition was cut short.
+   stageOpacity.stopAnimation();stageOpacity.setValue(1);stageX.setValue(0);stageY.setValue(0);
    setNext(result!);setValue(null);setQuestionError('');setShowTopics(false);setTopic(chosenTopic);setMode(chosenMode);
   },label:'',refreshProfile:false});
  }
@@ -320,11 +366,14 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
    setValue(null);setQuestionError('');setSavedFlash(response.kind!=='skip');
    setNext(current=>current?{...current,answered:true}:current);
    if(response.kind==='skip')setSnack('Question skipped');
-   else{void celebrateFirstAnswer();void markDailyDone();setSnack('Answer saved');}
+   else{void celebrateFirstAnswer();void markDailyDone();}
    // Reserve the next question now, so the card can slide straight into it.
-   const current=profileRef.current;
-   if(current){
-    const following={requestId:randomUUID(),expectedGeneration:current.generation,daily:false,change:false,topic,mode,mood,localHour:new Date().getHours(),...counts.current,continueAfterPause:false};
+   const current=profileRef.current,savedToday=updated?countTodayAnswers(updated.answers):answeredToday+(response.kind==='skip'?0:1);
+   if(savedToday>=dailyGoal){
+    setCelebrate(true);
+    prefetched.current={question:null,reason:'pause',generation:current?.generation??previous.generation};
+   }else if(current){
+    const following={requestId:randomUUID(),expectedGeneration:current.generation,daily:false,change:false,topic,mode,mood,localHour:new Date().getHours(),...counts.current,continueAfterPause:true};
     try{prefetched.current=await api.next(following);}catch{prefetched.current=null;}
    }
   },label:response.kind==='skip'?'Question skipped.':'Answer saved.',refreshProfile:false}).then(ok=>{
@@ -334,14 +383,6 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
     if(prefetched.current){setNext(prefetched.current);prefetched.current=null;setValue(null);setQuestionError('');}
     else void loadNextQuestion();
    });
-  });
- }
- function undoAnswer(){
-  const saved=lastSaved.current,current=profileRef.current;
-  if(!saved||!current)return;
-  setSnack(null);
-  void perform({run:()=>api.remove(saved.answerId,{requestId:randomUUID(),expectedGeneration:current.generation,expectedRevision:saved.revision}),done:()=>{lastSaved.current=null;setNext(null);setValue(null);setQuestionError('');},label:'Answer removed.'}).then(ok=>{
-   if(ok)void loadNextQuestion();
   });
  }
  /** Keeps the answers given before sign-in. It runs once and retries on request. */
@@ -440,28 +481,39 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
     </Card>}
     {tab==='today'&&profile?.available&&!previewNeedsSave&&<View style={styles.todayBody}>
      {showQuestion&&<TodaySkeleton theme={theme}/>}
-     {next?.question&&<Animated.View style={[styles.todayStage,{opacity:stageOpacity,transform:[{translateX:stageX},{translateY:stageY}]}]}>
+     {answeredToday>=dailyGoal?<Card theme={theme} variant="task" style={styles.todayCard}>
+      <TagChip theme={theme} icon="sparkles-outline" label="All done"/>
+      <Copy theme={theme} kind="hero">Done for today</Copy>
+      <Copy theme={theme} kind="muted">{dailyGoal} answers. That is plenty for one day.</Copy>
+      <View accessible accessibilityRole="progressbar" accessibilityValue={{min:0,max:dailyGoal,now:answeredToday,text:`${answeredToday} of ${dailyGoal} today`}} style={[styles.goalTrack,{backgroundColor:theme.line}]}>
+       <View accessible={false} style={[styles.goalFill,{backgroundColor:theme.accent,width:`${Math.min(100,answeredToday/dailyGoal*100)}%`}]}/>
+      </View>
+      <Action label="Review answers" theme={theme} onPress={()=>setTab('recent')}/>
+     </Card>:next?.question?<Animated.View style={[styles.todayStage,{opacity:stageOpacity,transform:[{translateX:stageX},{translateY:stageY}]}]}>
       {next.answered?<Card theme={theme} variant="task" style={styles.todayCard}>
        <TagChip theme={theme} icon={domainIcons[next.question.domain]} label={discoveryDomainLabel(next.question.domain)}/>
        <Copy theme={theme} kind="title">{next.question.prompt}</Copy>
-       <StatusPill tone="done" theme={theme}>Answered</StatusPill>
-       <Action label="One more question" theme={theme} primary disabled={disabled} onPress={()=>ask(false)}/>
+       <View style={ui.row}><StatusPill tone="done" theme={theme}>Answered</StatusPill><Copy theme={theme} kind="caption">{answeredToday} of {dailyGoal} today</Copy></View>
+       <View accessible accessibilityRole="progressbar" accessibilityValue={{min:0,max:dailyGoal,now:answeredToday,text:`${answeredToday} of ${dailyGoal} today`}} style={[styles.goalTrack,{backgroundColor:theme.line}]}>
+        <View accessible={false} style={[styles.goalFill,{backgroundColor:theme.accent,width:`${Math.min(100,answeredToday/dailyGoal*100)}%`}]}/>
+       </View>
+       <Action label="One more question" theme={theme} primary disabled={disabled} onPress={()=>ask(false,false,true)}/>
+       <Action label="Review answers" theme={theme} variant="quiet" onPress={()=>setTab('recent')}/>
       </Card>:<Card theme={theme} variant="task" style={[styles.todayCard,{padding:compactToday?12:layout.space.md,gap:compactToday?6:10}]}>
        <TagChip theme={theme} icon={domainIcons[next.question.domain]} label={discoveryDomainLabel(next.question.domain)}/>
        <QuestionInput layout="fill" compact={compactToday} question={next.question} value={value} onChange={response=>{setValue(response);setQuestionError('');}} theme={theme} disabled={disabled} includeSkip={false}/>
        {!!questionError&&<Copy theme={theme} live>{questionError}</Copy>}
       </Card>}
-     </Animated.View>}
-     {next&&!next.question&&<Card theme={theme} variant="task" style={styles.todayCard}>
+     </Animated.View>:next&&!next.question&&(answeredToday>=dailyGoal||next.reason!=='pause'||autoContinues.current>=3)?<Card theme={theme} variant="task" style={styles.todayCard}>
       <TagChip theme={theme} icon="checkmark-circle-outline" label="Today"/>
-      <Copy theme={theme} kind="hero">{next.reason==='pause'?'Done for today':'All caught up'}</Copy>
-      <Copy theme={theme} kind="muted">Your answers are saved.</Copy>
-      {next.reason==='pause'?<Action label="One more question" theme={theme} disabled={disabled} onPress={()=>ask(false,false,true)}/>:<Action label="Choose a topic" theme={theme} disabled={disabled} onPress={()=>setShowTopics(true)}/>}
-     </Card>}
-     {!next&&!busy&&!loading&&<Card theme={theme} variant="task" style={styles.todayCard}>
+      <Copy theme={theme} kind="hero">{next.reason==='pause'?'Paused for now':'All caught up'}</Copy>
+      <Copy theme={theme} kind="muted">{next.reason==='pause'?'Your answers are saved.':'No new questions right now.'}</Copy>
+      {next.reason==='pause'&&<Action label="One more question" theme={theme} disabled={disabled} onPress={()=>ask(false,false,true)}/>}
+      {next.reason!=='pause'&&<Action label="Choose a topic" theme={theme} disabled={disabled} onPress={()=>setShowTopics(true)}/>}
+     </Card>:!next&&!busy&&!loading?<Card theme={theme} variant="task" style={styles.todayCard}>
       <Copy theme={theme} kind="hero">Today’s question</Copy>
       <Action label="Open question" theme={theme} primary disabled={disabled} onPress={()=>ask(true)}/>
-     </Card>}
+     </Card>:null}
     </View>}
     {tab==='recent'&&profile?.available&&<RecentAnswers profile={profile} theme={theme} disabled={disabled} onEdit={edit} onDelete={remove} onToday={()=>setTab('today')}/>}
     {tab==='about'&&profile?.available&&<ProfilePanel theme={theme} profile={profile} preferencesSignal={preferencesSignal} disabled={disabled} onEdit={edit} onToggle={toggle} onDelete={remove}
@@ -495,11 +547,24 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
    {next.question.allowedResponses.includes('skip')&&<View style={{flex:1}}><Action label="Skip" variant="quiet" hint="Skip without adding a preference." theme={theme} disabled={disabled} onPress={()=>saveAnswer({kind:'skip'},'up')}/></View>}
    <View style={{flex:2}}><Action label={savedFlash?'Saved':'Save'} theme={theme} primary selected={savedFlash} busy={busy} disabled={disabled||!value} onPress={()=>saveAnswer()}/></View>
   </View></View>}
-  {tab==='today'&&snack&&<Snackbar text={snack} actionLabel={snack==='Answer saved'?'Undo':undefined} onAction={undoAnswer} theme={theme} onDone={()=>setSnack(null)} style={{bottom:next?.question&&!next.answered?76:layout.space.md}}/>}
+  {tab==='today'&&snack&&<Snackbar text={snack} theme={theme} onDone={()=>setSnack(null)} style={{bottom:next?.question&&!next.answered?76:layout.space.md}}/>}
   </ScreenTransition>
   {celebrate&&<Confetti theme={theme} onDone={()=>setCelebrate(false)}/>}
   </View>
   {profile&&<TopicSheet visible={showTopics} topic={topic} mode={mode} mood={mood} profile={profile} theme={theme} disabled={disabled} onClose={()=>setShowTopics(false)} onApply={applyQuestionSettings}/>}
+  <ActionMenu visible={!!termsPrompt} title="Your agreement" theme={theme} onClose={()=>{if(!termsBusy)setTermsPrompt(null);}} footer={
+   <>
+    {termsError?<StatusBanner tone="danger" theme={theme}>{termsError}</StatusBanner>:null}
+    <Action label="Save" theme={theme} primary busy={termsBusy} disabled={!termsEligible||!termsAccepted||termsBusy} onPress={()=>void saveTerms()}/>
+    <Action label="Not now" theme={theme} variant="quiet" disabled={termsBusy} onPress={()=>setTermsPrompt(null)}/>
+   </>
+  }>
+   <Copy theme={theme}>Accept the current Terms and Privacy policy to keep using Nudge.</Copy>
+   <ListRow label="Read terms" theme={theme} icon="document-text-outline" onPress={()=>openLegal('/terms')}/>
+   <ListRow label="Read privacy policy" theme={theme} icon="shield-checkmark-outline" onPress={()=>openLegal('/privacy')}/>
+   <ListRow label={`I am ${termsPrompt?.minimumAge??16} or older`} theme={theme} toggle={{value:termsEligible,onChange:setTermsEligible}}/>
+   <ListRow label="I accept both" theme={theme} toggle={{value:termsAccepted,onChange:setTermsAccepted}}/>
+  </ActionMenu>
   <BottomTabBar value={bottomTab} dots={tabDots} theme={theme} onChange={next=>{if(next==='today')setTab('today');else if(next==='decide')openDecision('compare');else if(next==='journal')openDecision('journal');else setTab('you');}}/>
   {profile?.available&&<AnswerMilestone userId={userId} count={new Set(profile.answers.filter(answer=>answer.response.kind!=='skip').map(answer=>answer.questionId)).size} theme={theme}/>}
  </View>;
@@ -520,6 +585,8 @@ const styles=StyleSheet.create({
  todayBody:{flex:1,minHeight:0,gap:layout.space.sm},
  todayStage:{flex:1,minHeight:0},
  todayCard:{flex:1,minHeight:0},
+ goalTrack:{height:6,borderRadius:3,overflow:'hidden'},
+ goalFill:{height:6,borderRadius:3},
  answerFooter:{borderTopWidth:1,paddingHorizontal:layout.gutter,paddingVertical:layout.space.sm},
  answerFooterContent:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',flexDirection:'row',gap:layout.space.sm},
  youHeader:{flexDirection:'row',alignItems:'center',gap:layout.space.md,paddingVertical:layout.space.xs},

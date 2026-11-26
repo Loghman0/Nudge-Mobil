@@ -74,7 +74,7 @@ export function ProfilePanel({theme,profile,disabled,preferencesSignal=0,onEdit,
     {!profile.suppressedQuestionIds.includes(answer.questionId)&&editing!==answer.id&&<Action label="Correct this answer" hint={answer.question.prompt} theme={theme} disabled={disabled} onPress={()=>startEdit(answer)}/>}
     {editor(answer)}
    </View>)}
-   <View style={ui.row}>{(['fits','sometimes','not_me'] as const).map(feedback=><View key={feedback} style={{flex:1}}><Action label={{fits:'Fits me',sometimes:'At times',not_me:'Not me'}[feedback]} theme={theme}
+   <View style={ui.row}>{(['fits','sometimes','not_me'] as const).map(feedback=><View key={feedback} style={{flexGrow:1,flexBasis:100,minWidth:100}}><Action label={{fits:'Fits me',sometimes:'At times',not_me:'Not me'}[feedback]} theme={theme}
     disabled={disabled} selected={insight.feedback===feedback} onPress={()=>void onFeedback(insight.id,feedback)}/></View>)}</View>
   </Card>)}
   {profile.insights.length>1&&<View style={ui.row}><Action label="Previous" theme={theme} disabled={disabled||insightPage===0} onPress={()=>{setInsightPage(page=>page-1);setEvidence(null);}}/><View style={{justifyContent:'center'}}><Copy theme={theme} kind="muted">{insightPage+1} of {profile.insights.length}</Copy></View><Action label="Next" hint="Next reflection" theme={theme} disabled={disabled||insightPage+1>=profile.insights.length} onPress={()=>{setInsightPage(page=>page+1);setEvidence(null);}}/></View>}</>}

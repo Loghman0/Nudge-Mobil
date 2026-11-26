@@ -132,3 +132,41 @@ Screens confirmed (`docs/after/40`–`62`):
    push `polish/ui-fixes` and open the PR from GitHub with the phase commit list.
 3. Dark theme tokens exist but runtime is light-only by design (theme.ts note).
 4. Long uncertain-save warnings kept intentionally (see STRINGS_FINAL.md).
+## Post-audit round (2026-11-26, request: terms, icon, opening, Today, formats)
+- Terms: the agreement sheet now opens by itself after an account loads when
+  `terms_version` is behind the current policy (`Your agreement`, read terms /
+  privacy, two confirmations, Save disabled until both). Verified on the AVD
+  (84→85); never accepted on the owner's behalf, "Not now" used.
+- Undo: saving an answer no longer shows an "Answer saved / Undo" snackbar.
+  A save slides straight into the next reserved question (`87`→`89`); changes
+  and deletion live in You → Your answers.
+- Tour dot: the You tab shows a brand dot while questions or check-ins are
+  waiting, cleared when You is opened (`86`).
+- Launch: launcher icon is the full blue tile with the white n (screen 74/75);
+  Android 12 launch window is plain brand blue (plain transparent vector); then
+  the Nudge beat (mark + wordmark, 760 ms + 240 ms fade) plays over a blue
+  overlay, then the Today skeleton, then Today (`burst3/o1`–`o6`).
+  Root cause of the invisible beat: `MotionProvider` started with
+  `reduced=true`, which made `OpeningMotion` call `onComplete()` on its first
+  render; the default is now `false` until the accessibility check answers.
+- "Downloading NN%" is Metro-only; the bundled release APK has no such banner.
+- Today under the 20-answer goal never says "Done for today": the answered card
+  shows "N of 20 today", a progress bar, "One more question" and "Review
+  answers"; a server pause under the goal now reads "Paused for now"; the goal
+  card ("All done / Done for today / 20 answers…") plus a one-shot confetti
+  burst only appears at 20 (`99`; goal forced to 10 for capture, then restored).
+- Question rendering: 3-line clamp cut 90+ character prompts with "…"
+  (`92`); raised to 4 lines, which covers the longest catalog prompt (94
+  characters). Insight feedback buttons broke "At times" into "At tim es"
+  (`101`); the three buttons now hold a 100dp minimum each. A faint,
+  half-rendered choice seen at 2.6 s (`104`) was a screenshot taken inside the
+  240 ms stagger — the recapture (`105`) is complete.
+- Catalog audit (`Web/.local/audit-catalog.mts`): 253 questions, 1,755 checks,
+  0 failures; formats choice 236, scale 8, ranking 3, text 6. Device-walked
+  choice 2/3/4/5, multi-select ("both"), the answered card and the save
+  transition; scale/ranking/text rendering paths were verified by code and
+  catalog data but no live scale/ranking draw happened today (the Rest topic
+  was exhausted after the walk), so a scale/ranking/text visual pass is the one
+  remaining on-device gap.
+- Device constraints kept: isolated AVD only, `install -r`, no sign-out, no
+  Terms acceptance, no Pause/Delete.
