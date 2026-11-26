@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {BackHandler,ScrollView,View,type ScrollViewInstance} from 'react-native';
 import {layout,type Theme} from '../theme';
-import {Action,ActionMenu,Card,Choice,Copy,ListRow,LoadingCard,NavigationRow,ProgressIndicator,SkeletonBar,SkeletonCard,SkeletonCircle,StatusBanner,StatusDot,StatusPill,Toggle,TopBar,ui} from '../components/native-ui';
+import {Action,ActionMenu,Card,Choice,Copy,ListRow,NavigationRow,ProgressIndicator,SkeletonBar,SkeletonCard,SkeletonCircle,StatusBanner,StatusDot,StatusPill,Toggle,TopBar,ui} from '../components/native-ui';
 import {NoteReview} from '../components/NoteReview';
 import {MoreApi} from '../more-api';
 import {MonthlyRecap} from '../components/MonthlyRecap';
@@ -73,7 +73,7 @@ export function ComponentGallery({theme,onClose}:{theme:Theme;onClose:()=>void})
    <View style={ui.stack}><Copy theme={theme} kind="title">Notifications</Copy><Action label="Send test notification" theme={theme} onPress={()=>void sendTestNotification()}/></View>
    <View style={ui.stack}><Copy theme={theme} kind="title">Text and validation</Copy><DecisionField label="Option name" value={text} onChange={setText} theme={theme}/>{!text&&<StatusBanner theme={theme} tone="warning">Add an option name to continue.</StatusBanner>}<Action label="Continue" theme={theme} primary disabled={!text.trim()} onPress={()=>{setNotice('Option accepted in this test.');setText('');}}/></View>
    <Action label="Open bottom sheet" theme={theme} onPress={()=>setSheet(true)}/><Action label="Open navigation drawer" theme={theme} onPress={()=>setDrawer(true)}/>
-   <LoadingCard label="Loading your question…" theme={theme}/><StatusBanner theme={theme} tone="danger">Connection unavailable. Your draft is still here.</StatusBanner><Action label="Retry" theme={theme} onPress={()=>setNotice('Synthetic retry completed.')}/>
+   <StatusBanner theme={theme} tone="danger">Connection unavailable. Your draft is still here.</StatusBanner><Action label="Retry" theme={theme} onPress={()=>setNotice('Synthetic retry completed.')}/>
    <Card theme={theme}><Copy theme={theme} kind="title">No decisions yet</Copy><Copy theme={theme}>Start with two options you are considering.</Copy><Action label="Compare two options" theme={theme} primary onPress={()=>setPage('compare')}/></Card>
   </>}
   {page==='questions'&&<><ProgressIndicator value={1} total={6} theme={theme}/><Card theme={theme} variant="task"><QuestionInput question={onboardingPool[0]} value={answer} onChange={setAnswer} theme={theme}/></Card><Action label="Clear selection" theme={theme} onPress={()=>setAnswer(null)}/>

@@ -58,6 +58,6 @@ export function QuestionInput({question,value,onChange,theme,disabled=false,writ
   </View>}
   {question.format==='text'&&!writtenAllowed&&<Copy theme={theme} kind="muted">Written answers are unavailable. Choose a response below.</Copy>}
   <View style={ui.row}>{question.allowedResponses.filter(kind=>(includeSkip||kind!=='skip')&&!(multi&&kind==='both')).map(kind=><View key={kind} style={{flexGrow:1,flexBasis:120}}><Action theme={theme} disabled={disabled}
-   label={kind==='skip'?'Skip':describeDiscoveryResponse(question,{kind})} hint={submitOnTap?'Saves this response.':undefined} selected={value?.kind===kind} onPress={()=>onChange({kind})}/></View>)}</View>
+   label={kind==='skip'?'Skip':describeDiscoveryResponse(question,{kind})} hint={submitOnTap?'Saves this response.':undefined} selected={value?.kind===kind||undefined} onPress={()=>onChange({kind})}/></View>)}</View>
  </View>;
 }

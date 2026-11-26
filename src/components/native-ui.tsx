@@ -11,13 +11,13 @@ export function CheckMark({color}:{color:string}){
  return <View accessible={false} style={ui.indicator}><View style={[ui.checkStroke,{borderColor:color}]}/></View>;
 }
 export function Action({label,onPress,theme,primary=false,variant='secondary',disabled=false,busy=false,selected,check,hint,role='button',icon,style}:ActionProps){
- const {fontScale}=useWindowDimensions(),[focused,setFocused]=useState(false);
+ const {fontScale,width}=useWindowDimensions(),[focused,setFocused]=useState(false);
  const reduced=useReducedMotion(),scale=useRef(new Animated.Value(1)).current,{play}=useFeedback();
  const press=(toValue:number)=>{scale.stopAnimation();if(reduced){scale.setValue(1);return;}Animated.timing(scale,{toValue,duration:toValue===1?motion.pressOut:motion.pressIn,useNativeDriver:true}).start();};
  const foreground=variant==='danger'?theme.danger:primary?theme.onAccent:theme.accent;
  return <Animated.View style={[{transform:[{scale}]},style]}><Pressable accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint}
   accessibilityState={{disabled:disabled||busy,busy,...(selected===undefined?{}:{selected})}} disabled={disabled||busy} onPress={()=>{play();onPress();}} onPressIn={()=>press(motion.pressScale)} onPressOut={()=>press(1)} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
-  style={({pressed})=>[ui.action,{paddingHorizontal:fontScale>=1.5?layout.space.sm:layout.space.md,backgroundColor:variant==='danger'?theme.dangerSurface:primary?theme.accent:pressed||selected?theme.selection:'transparent',
+  style={({pressed})=>[ui.action,{paddingHorizontal:fontScale>=1.5?layout.space.sm:width<380?layout.space.sm+4:layout.space.md,backgroundColor:variant==='danger'?theme.dangerSurface:primary?theme.accent:pressed||selected?theme.selection:'transparent',
    borderColor:focused?theme.text:variant==='danger'?theme.danger:primary||selected?theme.accent:variant==='quiet'?'transparent':theme.line,opacity:disabled&&!busy?motion.disabledOpacity:1}]}>
   {icon?<Ionicons accessible={false} name={icon} size={18} color={foreground}/>:null}
   <Text style={[ui.actionText,{color:foreground,textAlign:selected===undefined?'center':'left',opacity:busy?0:1}]}>{label}</Text>
@@ -177,11 +177,6 @@ export function ProgressIndicator({value,total,theme}:{value:number;total:number
   <Text style={[typography.caption,{color:theme.muted}]}>{value} of {total}</Text><View accessible={false} style={ui.progressTrack}>{Array.from({length:total},(_,index)=><View key={index} style={[ui.progressSegment,{backgroundColor:index<value?theme.accent:theme.line}]}/>)}</View>
  </View>;
 }
-export function LoadingCard({label,theme}:{label:string;theme:Theme}){
- return <Card theme={theme}><View accessibilityState={{busy:true}}><Copy theme={theme} live>{label}</Copy></View><View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={ui.stack}>
-  {[100,80,60].map(width=><View key={width} style={{height:layout.space.md,width:`${width}%`,borderRadius:layout.radius.small,backgroundColor:theme.selection}}/>)}
- </View></Card>;
-}
 export function ActionMenu({visible,title,theme,onClose,onShown,children,footer}:{visible:boolean;title:string;theme:Theme;onClose:()=>void;onShown?:()=>void;children:ReactNode;footer?:ReactNode}){
  const reduced=useReducedMotion(),insets=useSafeAreaInsets(),{height}=useWindowDimensions();
  return <Modal transparent visible={visible} animationType={reduced?'none':'slide'} onRequestClose={onClose} onShow={()=>{AccessibilityInfo.announceForAccessibility(title);onShown?.();}}><KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={[ui.menuOverlay,{backgroundColor:theme.scrim,paddingTop:insets.top+layout.space.lg}]}><Pressable accessibilityRole="button" accessibilityLabel={`Close ${title}`} onPress={onClose} style={StyleSheet.absoluteFill}/><SafeAreaView edges={['bottom','left','right']} accessibilityViewIsModal style={[ui.menuSheet,{maxHeight:height-insets.top-layout.space.lg,backgroundColor:theme.card}]}><View style={ui.row}><View style={ui.navigationContent}><Copy theme={theme} kind="title">{title}</Copy></View><Action label="Close" variant="quiet" theme={theme} onPress={onClose}/></View><ScrollView style={{flexShrink:1}} keyboardShouldPersistTaps="handled" contentContainerStyle={ui.stack}>{children}</ScrollView>{footer?<View style={[ui.sheetFooter,{borderColor:theme.line}]}>{footer}</View>:null}</SafeAreaView></KeyboardAvoidingView></Modal>;
@@ -189,7 +184,7 @@ export function ActionMenu({visible,title,theme,onClose,onShown,children,footer}
 export const ui=StyleSheet.create({
  stack:{gap:layout.space.md},smallStack:{gap:layout.space.sm},row:{flexDirection:'row',flexWrap:'wrap',gap:layout.space.sm,alignItems:'center'},
  action:{minHeight:layout.target,minWidth:layout.target,borderWidth:1,borderRadius:layout.radius.small,paddingHorizontal:layout.space.md,paddingVertical:layout.space.sm,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:layout.space.sm},
- actionText:{...typography.button,flexShrink:1},indicator:{width:layout.icon,height:layout.icon,alignItems:'center',justifyContent:'center'},checkStroke:{width:7,height:12,borderRightWidth:2,borderBottomWidth:2,transform:[{rotate:'45deg'},{translateY:-2}]},
+ actionText:{...typography.button,flexShrink:1,flexGrow:1},indicator:{width:layout.icon,height:layout.icon,alignItems:'center',justifyContent:'center'},checkStroke:{width:7,height:12,borderRightWidth:2,borderBottomWidth:2,transform:[{rotate:'45deg'},{translateY:-2}]},
  choice:{minHeight:layout.choiceHeight,borderWidth:1,borderRadius:layout.radius.control,padding:layout.space.md,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:layout.space.md},choiceIndicator:{width:layout.icon,height:layout.icon,borderWidth:1,borderRadius:layout.radius.pill,alignItems:'center',justifyContent:'center'},choiceIndicatorSquare:{borderRadius:6},
  choiceTint:{position:'absolute',top:0,left:0,right:0,bottom:0,borderRadius:layout.radius.control},choiceRing:{position:'absolute',top:-1,left:-1,right:-1,bottom:-1,borderWidth:1,borderRadius:layout.radius.control},
  chip:{flexDirection:'row',alignItems:'center',gap:layout.space.xs,paddingHorizontal:layout.space.sm,paddingVertical:2,borderRadius:layout.radius.pill,alignSelf:'flex-start'},

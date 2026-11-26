@@ -25,7 +25,7 @@ import {FeedbackProvider} from './src/feedback';
 import {MotionProvider,ScreenTransition,Stagger} from './src/components/motion';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {OpeningMotion} from './src/components/OpeningMotion';
-import {LoadingScreen} from './src/components/LoadingScreen';
+import {StartSkeleton} from './src/components/Skeletons';
 import {shouldReplayOpening} from './src/launch-policy';
 import catalog from './src/core/questions.json';
 
@@ -211,9 +211,9 @@ function NativePreview(){
  return <NativePushContext.Provider value={push}><SafeAreaView style={styles.safe} edges={['top','bottom','left','right']}>
   <StatusBar style="dark"/>
   <View style={base.appSurface} pointerEvents={opening?'none':'auto'} accessibilityElementsHidden={opening} importantForAccessibility={opening?'no-hide-descendants':'auto'}>
-  {(Gallery||!auth.session)&&<TopBar theme={theme} actions={!Gallery&&screen.kind==='question'?[{icon:'log-in-outline',label:'Sign in',onPress:()=>{setSignInOnly(true);setScreen({kind:'results'});}}]:undefined}/>}
+  {(Gallery||(!auth.session&&auth.ready))&&<TopBar theme={theme} actions={!Gallery&&screen.kind==='question'?[{icon:'log-in-outline',label:'Sign in',onPress:()=>{setSignInOnly(true);setScreen({kind:'results'});}}]:undefined}/>}
   {auth.error?<Text accessibilityLiveRegion="assertive" style={[styles.body,{paddingHorizontal:layout.space.lg}]}>{auth.error}</Text>:null}
-  {Gallery?<Gallery theme={theme} onClose={()=>setGallery(null)}/>:!auth.ready||!draftReady||!iconsReady?<LoadingScreen theme={theme}/>:auth.session?<AccountScreen key={auth.session.user.id} theme={theme} api={api} userId={auth.session.user.id} decisionApi={decisionApi} accountApi={accountApi} moreApi={moreApi} settingsApi={settingsApi} foundationApi={foundationApi} onReauthenticate={auth.signIn} provider={auth.provider} onReauthenticateWithPassword={auth.reauthenticateWithPassword} pushTarget={push.target} dailyTarget={deepTarget??push.dailyTarget} reminderTarget={push.reminderTarget} returnSequence={returnSequence}
+  {Gallery?<Gallery theme={theme} onClose={()=>setGallery(null)}/>:!auth.ready||!draftReady||!iconsReady?<StartSkeleton theme={theme}/>:auth.session?<AccountScreen key={auth.session.user.id} theme={theme} api={api} userId={auth.session.user.id} decisionApi={decisionApi} accountApi={accountApi} moreApi={moreApi} settingsApi={settingsApi} foundationApi={foundationApi} onReauthenticate={auth.signIn} provider={auth.provider} onReauthenticateWithPassword={auth.reauthenticateWithPassword} pushTarget={push.target} dailyTarget={deepTarget??push.dailyTarget} reminderTarget={push.reminderTarget} returnSequence={returnSequence}
    userLabel={typeof auth.session.user.user_metadata?.full_name==='string'&&auth.session.user.user_metadata.full_name.trim()?auth.session.user.user_metadata.full_name.slice(0,120):'Your Nudge account'} userEmail={auth.session.user.email??''} previewAnswers={!draft?.claim||draft.claim.userId===auth.session.user.id?answers:{}}
    previewQuestions={questions} onPreparePreviewClaim={preparePreviewClaim} onPreviewSaved={clearDraft} onSignOut={signOut}/>:<ScreenTransition identity={screen.kind==='question'?`preview-${screen.index}`:screen.kind==='intro'?'preview-intro':'preview-results'}><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={base.scroll} contentInsetAdjustmentBehavior="automatic">
    <View style={[base.content,compactPreview&&screen.kind==='question'&&base.contentCompact]}>
@@ -241,7 +241,7 @@ function NativePreview(){
      {allowsBoth(question)&&<Action theme={theme} primary label="Continue" hint="Save these choices and open the next question." disabled={!picks.length}
       onPress={()=>void commit(picks.length===(question.choices?.length??0)?{kind:'both'}:{kind:'choice',optionId:picks[0]})}/>}
      <View style={base.neutralRow}>{question.allowedResponses.filter(kind=>kind!=='skip'&&!(allowsBoth(question)&&kind==='both')).map(kind=><View key={kind} style={base.neutralChoice}><Action
-      label={describeDiscoveryResponse(question,{kind})} theme={theme} hint="Saves this answer and opens the next question." selected={pending?.kind===kind} onPress={()=>{setPending({kind});void commit({kind});}}/></View>)}</View>
+      label={describeDiscoveryResponse(question,{kind})} theme={theme} hint="Saves this answer and opens the next question." selected={pending?.kind===kind||undefined} onPress={()=>{setPending({kind});void commit({kind});}}/></View>)}</View>
      {error?<StatusBanner theme={theme} tone="danger">{error}</StatusBanner>:null}
     </>}
     {screen.kind==='results'&&<>

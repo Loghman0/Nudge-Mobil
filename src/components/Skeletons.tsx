@@ -3,15 +3,32 @@ import {layout,type Theme} from '../theme';
 import {Card,SkeletonBar,SkeletonCard,SkeletonCircle} from './native-ui';
 
 /** Loading placeholders that mirror each screen's real layout; no loading text. */
+export function StartSkeleton({theme}:{theme:Theme}){
+ return <View style={styles.start}>
+  <View style={styles.startTop}>
+   <SkeletonCircle theme={theme} size={32}/>
+   <SkeletonBar theme={theme} width={104} height={24}/>
+   <View style={styles.startSpacer}/>
+   <SkeletonCircle theme={theme} size={32}/>
+  </View>
+  <TodaySkeleton theme={theme}/>
+  <View style={styles.startTabs}>
+   {[0,1,2,3].map(index=><SkeletonCircle key={index} theme={theme} size={28}/>)}
+  </View>
+ </View>;
+}
 export function TodaySkeleton({theme}:{theme:Theme}){
  return <Card theme={theme} variant="task" style={styles.today}>
   <SkeletonBar theme={theme} width={110} height={24} radius={layout.radius.pill}/>
   <SkeletonBar theme={theme} width="92%" height={24}/>
   <SkeletonBar theme={theme} width="64%" height={24}/>
   <View style={styles.choices}>
-   {[0,1,2,3].map(index=><SkeletonCard key={index} theme={theme} style={styles.choice}><SkeletonBar theme={theme} width={`${72-index*9}%`} height={16}/></SkeletonCard>)}
+   {[0,1,2,3].map(index=><View key={index} accessible={false} style={[styles.choice,{borderColor:theme.line,backgroundColor:theme.card}]}><SkeletonBar theme={theme} width={`${72-index*9}%`} height={16}/></View>)}
   </View>
-  <SkeletonBar theme={theme} height={48} radius={layout.radius.pill}/>
+  <View style={styles.footer}>
+   <SkeletonBar theme={theme} width="30%" height={44}/>
+   <SkeletonBar theme={theme} width="64%" height={44}/>
+  </View>
  </Card>;
 }
 export function RowsSkeleton({theme,count=6}:{theme:Theme;count?:number}){
@@ -41,9 +58,14 @@ export function FormSkeleton({theme,fields=4}:{theme:Theme;fields?:number}){
  </View>;
 }
 const styles=StyleSheet.create({
+ start:{flex:1,paddingHorizontal:layout.gutter,paddingTop:layout.space.sm,gap:layout.space.md},
+ startTop:{height:layout.topBar,flexDirection:'row',alignItems:'center',gap:layout.space.sm},
+ startSpacer:{flex:1},
+ startTabs:{height:64,flexDirection:'row',alignItems:'center',justifyContent:'space-around',paddingHorizontal:layout.space.lg},
  today:{padding:layout.space.md,gap:10,flex:1},
  choices:{gap:8,flex:1,justifyContent:'center'},
- choice:{paddingHorizontal:layout.space.md,height:layout.choiceHeight,justifyContent:'center'},
+ choice:{paddingHorizontal:layout.space.md,height:layout.choiceHeight,justifyContent:'center',borderWidth:1,borderRadius:layout.radius.control},
+ footer:{flexDirection:'row',gap:layout.space.sm},
  rows:{paddingHorizontal:layout.space.md},
  row:{height:60,flexDirection:'row',alignItems:'center',gap:layout.space.sm},
  rowText:{flex:1,gap:6},

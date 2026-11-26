@@ -87,23 +87,47 @@ Confirmed visually (screenshots in `docs/after/`):
 - Development gallery question page renders the same multi-select component used
   in Today (`23`–`26`); no account data involved.
 
-Not verified on this run: signed-in screens. The hosted Supabase project rejects
-autonomous account creation:
-- `auth/v1/settings` reports `mailer_autoconfirm: false`, `external.anonymous_users: false`, and Google as the only enabled provider.
-- `POST /auth/v1/signup` with a non-team address returns
-  `email rate limit exceeded` (the built-in sender only delivers to project-team
-  recipients), and `example.com` is rejected as `email_address_invalid`.
-Owner action needed to reach the signed-in area: add a confirmed test user in
-Supabase → Authentication → Users (Auto Confirm), or sign in personally on the
-isolated emulator (Google or that user's password). Never share the password or
-inbox with the agent. Until then, the regression checklist below stays open.
+Signed-out notes: autonomous sign-up is still rejected (`mailer_autoconfirm:
+false`, built-in sender rate limits). The signed-in pass below used a temporary
+email account created by the owner; the agent never saw the password or inbox.
 
-`npm test` 115/115 and `npm run typecheck` pass on this change.
+## Signed-in pass (2026-11-26, same isolated AVD)
+Audited every signed-in surface at 360×640 (`wm size 990x1760`), 393×852
+(native 1080×2340 @440), and 412×915 (`wm size 1133x2516`).
+
+Loading policy — skeletons are the only screen-level loading UI:
+- Boot `LoadingScreen` deleted; cold start shows `StartSkeleton` (top bar, today
+  card, tab bar) until auth, draft and icons are ready (`App.tsx`).
+- `LoadingCard` removed from the component gallery.
+- Spinners remain only inside the button that started the work (Save, choice,
+  Google sign-in); no screen shows a skeleton and a spinner at once.
+- Question skeleton no longer coincides with the footer Save spinner; journal
+  pull-to-refresh is suppressed while its skeleton is visible.
+- Account, Account tools, Foundation/Settings tools and Decide hide stale
+  content while their skeleton is on screen.
+
+Screens confirmed (`docs/after/40`–`62`):
+- Today: multi-select squares, neutral row and footer on one line at 360,
+  answered state, fits at 393/412.
+- Question settings sheet: 360 shows Mood and Pace above the pinned footer
+  (content scrolls), 393 adds Topic chips, 412 shows all but the last topic row.
+- Decide: Options / Priorities / Review chips fits at all three sizes with the
+  pinned Continue.
+- Journal empty state fits; You menu fits at 393/412 and scrolls at 360;
+  Account menu ("Gentle sounds" one line), Privacy & data, Terms read-only,
+  Check-ins empty state.
+- Terms card overflowed at 360 (Save under the tab bar); title shortened to
+  "Your agreement" (≤4 words) and the card now clears the nav.
+- Not exercised by design: Pause account, Delete account, accepting Terms,
+  sign-out (session kept), browser policy pages.
+
+`npm test` 115/115 and `npx tsc --noEmit` pass on this change.
 
 ## Known issues / Suggestions (owner decision)
-1. `docs/after/` now holds the emulator screenshots; the regression checklist
-   below still needs a signed-in pass (owner-gated sign-in as described above).
-   Run it only on the isolated AVD, never by clearing the owner's Redmi data.
+1. `docs/after/` now holds the emulator screenshots. The signed-in pass covers
+   the visual audit; remaining regression items (undo snackbar, check-in deep
+   links, notification permission, sign-out/re-auth) still need an owner run on
+   the isolated AVD, never by clearing the owner's Redmi data.
 2. `gh` CLI is not installed, so the Phase 9 PR could not be opened from here;
    push `polish/ui-fixes` and open the PR from GitHub with the phase commit list.
 3. Dark theme tokens exist but runtime is light-only by design (theme.ts note).

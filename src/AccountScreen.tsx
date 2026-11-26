@@ -491,7 +491,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
     </FadeIn>}
    </View>
   </ScrollView></View>}
-  {tab==='today'&&!previewNeedsSave&&next?.question&&!next.answered&&<View style={[styles.answerFooter,{backgroundColor:theme.surface,borderColor:theme.line}]}><View style={styles.answerFooterContent}>
+  {tab==='today'&&!previewNeedsSave&&next?.question&&!next.answered&&!showQuestion&&<View style={[styles.answerFooter,{backgroundColor:theme.surface,borderColor:theme.line}]}><View style={styles.answerFooterContent}>
    {next.question.allowedResponses.includes('skip')&&<View style={{flex:1}}><Action label="Skip" variant="quiet" hint="Skip without adding a preference." theme={theme} disabled={disabled} onPress={()=>saveAnswer({kind:'skip'},'up')}/></View>}
    <View style={{flex:2}}><Action label={savedFlash?'Saved':'Save'} theme={theme} primary selected={savedFlash} busy={busy} disabled={disabled||!value} onPress={()=>saveAnswer()}/></View>
   </View></View>}

@@ -150,7 +150,7 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
      {section==='menu'&&!showSettings&&<>
       <Card theme={theme} style={styles.rowCard}>
        <ListRow compact divider icon="person-circle-outline" label="Edit profile" theme={theme} disabled={disabled} onPress={()=>setSection('basics')}/>
-       <ListRow compact divider icon="volume-high-outline" label="Gentle sounds" value={feedback.preferences.sound?'On':'Off'} theme={theme} disabled={disabled} toggle={{value:feedback.preferences.sound,onChange:value=>void feedback.setPreference('sound',value)}}/>
+       <ListRow compact divider icon="volume-high-outline" label="Gentle sounds" theme={theme} disabled={disabled} toggle={{value:feedback.preferences.sound,onChange:value=>void feedback.setPreference('sound',value)}}/>
        <ListRow compact icon="notifications-outline" label="Check-ins" value={checksDue>0?`${checksDue} due`:'None due'} dot={checksDue>0?'due':undefined} theme={theme} disabled={disabled} onPress={()=>void loadChecks()}/>
       </Card>
       <Card theme={theme} style={styles.rowCard}>
@@ -193,7 +193,7 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
       </Card>
      </>}
      {section==='terms'&&data&&<Card theme={theme} style={styles.formCard}>
-      <Copy theme={theme} kind="title">Your choice about the terms</Copy>
+      <Copy theme={theme} kind="title">Your agreement</Copy>
       <Copy theme={theme} kind="muted">You must be {data.minimumAge}+ and accept the Terms to use Nudge.</Copy>
       <Action label="Read Terms" hint="Opens in your browser" theme={theme} onPress={()=>void openPolicy('/terms')}/>
       <Action label="Read Privacy policy" hint="Opens in your browser" theme={theme} onPress={()=>void openPolicy('/privacy')}/>
