@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ComponentType} from 'react';
-import {AccessibilityInfo,AppState,BackHandler,Image,Linking,ScrollView,StyleSheet,Text,View,type ScrollViewInstance} from 'react-native';
+import {AccessibilityInfo,AppState,BackHandler,Image,Linking,ScrollView,StyleSheet,Text,View,useWindowDimensions,type ScrollViewInstance} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {answerPreview,describeDiscoveryResponse,type DiscoveryResponse,type PreviewAnswers} from './src/preview';
@@ -36,6 +36,8 @@ function NativePreview(){
  const theme=themes.light;
  const styles=useMemo(()=>makeStyles(theme),[theme]);
  const [screen,setScreen]=useState<Screen>({kind:'intro'}),[answers,setAnswers]=useState<PreviewAnswers>({});
+ const {height:windowHeight}=useWindowDimensions();
+ const compactPreview=windowHeight<700;
  const [pending,setPending]=useState<DiscoveryResponse>(),[error,setError]=useState('');
  const [signInOnly,setSignInOnly]=useState(false);
  const [Gallery,setGallery]=useState<ComponentType<{theme:Theme;onClose:()=>void}>|null>(null);
@@ -205,12 +207,12 @@ function NativePreview(){
  return <NativePushContext.Provider value={push}><SafeAreaView style={styles.safe} edges={['top','bottom','left','right']}>
   <StatusBar style="dark"/>
   <View style={base.appSurface} pointerEvents={opening?'none':'auto'} accessibilityElementsHidden={opening} importantForAccessibility={opening?'no-hide-descendants':'auto'}>
-  {(Gallery||!auth.session)&&<TopBar theme={theme}/>}
+  {(Gallery||!auth.session)&&<TopBar theme={theme} actions={!Gallery&&screen.kind==='question'?[{icon:'log-in-outline',label:'Sign in',onPress:()=>{setSignInOnly(true);setScreen({kind:'results'});}}]:undefined}/>}
   {auth.error?<Text accessibilityLiveRegion="assertive" style={[styles.body,{paddingHorizontal:layout.space.lg}]}>{auth.error}</Text>:null}
   {Gallery?<Gallery theme={theme} onClose={()=>setGallery(null)}/>:!auth.ready||!draftReady||!iconsReady?<LoadingScreen theme={theme}/>:auth.session?<AccountScreen key={auth.session.user.id} theme={theme} api={api} userId={auth.session.user.id} decisionApi={decisionApi} accountApi={accountApi} moreApi={moreApi} settingsApi={settingsApi} foundationApi={foundationApi} onReauthenticate={auth.signIn} provider={auth.provider} onReauthenticateWithPassword={auth.reauthenticateWithPassword} pushTarget={push.target} dailyTarget={deepTarget??push.dailyTarget} reminderTarget={push.reminderTarget} returnSequence={returnSequence}
    userLabel={typeof auth.session.user.user_metadata?.full_name==='string'&&auth.session.user.user_metadata.full_name.trim()?auth.session.user.user_metadata.full_name.slice(0,120):'Your Nudge account'} userEmail={auth.session.user.email??''} previewAnswers={!draft?.claim||draft.claim.userId===auth.session.user.id?answers:{}}
    previewQuestions={questions} onPreparePreviewClaim={preparePreviewClaim} onPreviewSaved={clearDraft} onSignOut={signOut}/>:<ScreenTransition identity={screen.kind==='question'?`preview-${screen.index}`:screen.kind==='intro'?'preview-intro':'preview-results'}><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={base.scroll} contentInsetAdjustmentBehavior="automatic">
-   <View style={base.content}>
+   <View style={[base.content,compactPreview&&screen.kind==='question'&&base.contentCompact]}>
     {screen.kind==='intro'&&<>
      <Stagger index={0}><View style={base.introStage}><Image source={require('./assets/mark.png')} style={base.introMark} accessible={false}/></View></Stagger>
      <Stagger index={1}><Text accessibilityRole="header" style={styles.hero}>Know yourself, one small choice at a time.</Text></Stagger>
@@ -220,15 +222,15 @@ function NativePreview(){
     </>}
     {screen.kind==='question'&&question&&<>
      <ProgressIndicator value={screen.index+1} total={questions.length} theme={theme}/>
-     <Text accessibilityRole="header" style={styles.question}>{question.prompt}</Text>
-     <View style={base.answerList}>
+     <Text accessibilityRole="header" style={[styles.question,compactPreview&&styles.questionCompact]}>{question.prompt}</Text>
+     <View style={[base.answerList,compactPreview&&base.answerListCompact]}>
       {question.choices?.map((choice,index)=><Stagger key={choice.id} index={index}><Choice label={choice.label} theme={theme}
+       style={compactPreview?base.choiceCompact:undefined}
        hint="Saves this answer and opens the next question." selected={pending?.kind==='choice'&&pending.optionId===choice.id} onPress={()=>{const response={kind:'choice' as const,optionId:choice.id};setPending(response);void commit(response);}}/></Stagger> )}
      </View>
      <View style={base.neutralRow}>{question.allowedResponses.filter(kind=>kind!=='skip').map(kind=><View key={kind} style={base.neutralChoice}><Action
       label={describeDiscoveryResponse(question,{kind})} theme={theme} hint="Saves this answer and opens the next question." selected={pending?.kind===kind} onPress={()=>{setPending({kind});void commit({kind});}}/></View>)}</View>
      {error?<StatusBanner theme={theme} tone="danger">{error}</StatusBanner>:null}
-     <Action variant="quiet" label="I already have an account" hint="Sign in to your existing Nudge account without answering again." theme={theme} onPress={()=>{setSignInOnly(true);setScreen({kind:'results'});}}/>
     </>}
     {screen.kind==='results'&&<>
      <Text accessibilityRole="header" style={styles.hero}>{signInOnly?'Welcome back':'You’re ready to Nudge.'}</Text>
@@ -252,14 +254,15 @@ const base=StyleSheet.create({
  appSurface:{flex:1},
  scroll:{flexGrow:1,paddingHorizontal:layout.gutter,paddingBottom:layout.space.xl},
  content:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',gap:layout.space.md,paddingTop:layout.space.sm},
- answerList:{gap:layout.space.sm},neutralRow:{flexDirection:'row',flexWrap:'wrap',gap:layout.space.sm},neutralChoice:{flex:1,minWidth:96},
+ contentCompact:{gap:layout.space.sm,paddingTop:layout.space.xs},
+ answerList:{gap:layout.space.sm},answerListCompact:{gap:layout.space.xs},choiceCompact:{minHeight:52,paddingVertical:8,paddingHorizontal:12},neutralRow:{flexDirection:'row',flexWrap:'wrap',gap:layout.space.sm},neutralChoice:{flex:1,minWidth:96},
  introStage:{alignItems:'center',paddingVertical:layout.space.md},introMark:{width:72,height:72},
  previewFooter:{borderTopWidth:1,paddingHorizontal:layout.space.lg,paddingVertical:layout.space.sm},footerContent:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',gap:layout.space.sm,flexDirection:'row'},continueChoice:{flex:2},source:{gap:layout.space.xs,paddingTop:layout.space.sm},
 });
 function makeStyles(t:Theme){return StyleSheet.create({
  safe:{flex:1,backgroundColor:t.surface},
  hero:{...typography.hero,color:t.text},
- intro:{...typography.intro,color:t.muted},question:{...typography.question,color:t.text},
+ intro:{...typography.intro,color:t.muted},question:{...typography.question,color:t.text},questionCompact:{fontSize:22,lineHeight:30},
  card:{backgroundColor:t.card,borderRadius:layout.radius.card,borderWidth:1,borderColor:t.line,padding:layout.space.lg,gap:layout.space.md},
  cardTitle:{...typography.cardTitle,color:t.text},body:{...typography.body,color:t.text},secondary:{...typography.caption,color:t.muted},
 });}
