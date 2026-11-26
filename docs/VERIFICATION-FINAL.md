@@ -80,7 +80,10 @@ Confirmed visually (screenshots in `docs/after/`):
   auto-advance.
 - A 5-choice question at 360×640 previously pushed "Neither fits" under the
   pinned footer; compact choices are now 48dp with 6dp vertical padding and the
-  neutral pills sit on one row (`16`).
+  neutral pills sit on one row (`16`). The same question fits at 412×915 (`30`)
+  and the multi-select question fits at 360×640 (`31`).
+- At font scale 1.3 a 5-choice question scrolls gracefully; every option and the
+  neutral row are reachable above the footer (`27`, `28`).
 - Development gallery question page renders the same multi-select component used
   in Today (`23`–`26`); no account data involved.
 
