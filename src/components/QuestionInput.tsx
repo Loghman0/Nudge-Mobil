@@ -10,10 +10,18 @@ import {Stagger} from './motion';
  * The question and its answers. `layout="fill"` keeps the prompt fixed and lets a long
  * option list scroll on its own, so the pinned Save/Skip row never covers an answer.
  */
-export function QuestionInput({question,value,onChange,theme,disabled=false,writtenAllowed=true,includeSkip=true,submitOnTap=false,layout='flow',compact=false}:{question:DiscoveryQuestion;value:DiscoveryResponse|null;onChange:(value:DiscoveryResponse)=>void;theme:Theme;disabled?:boolean;writtenAllowed?:boolean;includeSkip?:boolean;submitOnTap?:boolean;layout?:'flow'|'fill';compact?:boolean}){
+export function QuestionInput({question,value,onChange,theme,disabled=false,writtenAllowed=true,includeSkip=true,submitOnTap=false,layout='flow',compact=false}:{question:DiscoveryQuestion;value:DiscoveryResponse|null;onChange:(value:DiscoveryResponse|null)=>void;theme:Theme;disabled?:boolean;writtenAllowed?:boolean;includeSkip?:boolean;submitOnTap?:boolean;layout?:'flow'|'fill';compact?:boolean}){
  useEffect(()=>{AccessibilityInfo.announceForAccessibility(question.prompt);},[question.id,question.version,question.prompt]);
  const groups=value?.kind==='ranking'?value.groups:[];
  const optionMinHeight=compact?50:layoutTokens.choiceHeight;
+ const multi=question.format==='choice'&&question.allowedResponses.includes('both');
+ const picked=multi?(value?.kind==='both'?question.choices?.map(choice=>choice.id)??[]:value?.kind==='choice'?[value.optionId]:[]):[];
+ function toggleMulti(id:string){
+  const next=picked.includes(id)?picked.filter(item=>item!==id):[...picked,id];
+  if(!next.length)onChange(null);
+  else if(question.choices&&next.length===question.choices.length)onChange({kind:'both'});
+  else onChange({kind:'choice',optionId:next[0]});
+ }
  function rank(id:string){
   const without=groups.map(group=>group.filter(item=>item!==id)).filter(group=>group.length);
   onChange({kind:'ranking',groups:groups.flat().includes(id)?without:[...without,[id]]});
@@ -22,10 +30,10 @@ export function QuestionInput({question,value,onChange,theme,disabled=false,writ
  const prompt=<Text accessibilityRole="header" numberOfLines={layout==='fill'?3:undefined}
   style={[typography.question,{fontSize:promptSize,lineHeight:promptSize+8,color:theme.text}]}>{question.prompt}</Text>;
  const choices=question.format==='choice'?question.choices?.map((choice,index)=>{
-  const chosen=value?.kind==='choice'&&value.optionId===choice.id;
-  return <Stagger key={choice.id} index={index}><Choice label={choice.label} theme={theme} disabled={disabled} style={{minHeight:optionMinHeight}}
-   hint={submitOnTap?'Saves this answer.':undefined} position={index+1} total={question.choices!.length}
-   dimmed={!!value&&value.kind==='choice'&&!chosen} selected={chosen} onPress={()=>onChange({kind:'choice',optionId:choice.id})}/></Stagger>;
+  const chosen=multi?picked.includes(choice.id):value?.kind==='choice'&&value.optionId===choice.id;
+  return <Stagger key={choice.id} index={index}><Choice label={choice.label} theme={theme} disabled={disabled} style={{minHeight:optionMinHeight}} multi={multi}
+   hint={multi?'Select every answer that fits.':submitOnTap?'Saves this answer.':undefined} position={index+1} total={question.choices!.length}
+   dimmed={!multi&&!!value&&value.kind==='choice'&&!chosen} selected={chosen} onPress={()=>multi?toggleMulti(choice.id):onChange({kind:'choice',optionId:choice.id})}/></Stagger>;
  }):null;
  const ranking=question.format==='ranking'?<View style={ui.stack}>
   <Copy theme={theme} kind="muted">Tap in your preferred order. Tap again to remove.</Copy>
@@ -49,7 +57,7 @@ export function QuestionInput({question,value,onChange,theme,disabled=false,writ
     onChangeText={text=>onChange({kind:'text',text})} style={[ui.input,{color:theme.text,backgroundColor:theme.card,borderColor:theme.controlLine}]} />
   </View>}
   {question.format==='text'&&!writtenAllowed&&<Copy theme={theme} kind="muted">Written answers are unavailable. Choose a response below.</Copy>}
-  <View style={ui.row}>{question.allowedResponses.filter(kind=>includeSkip||kind!=='skip').map(kind=><View key={kind} style={{flexGrow:1,flexBasis:120}}><Action theme={theme} disabled={disabled}
+  <View style={ui.row}>{question.allowedResponses.filter(kind=>(includeSkip||kind!=='skip')&&!(multi&&kind==='both')).map(kind=><View key={kind} style={{flexGrow:1,flexBasis:120}}><Action theme={theme} disabled={disabled}
    label={kind==='skip'?'Skip':describeDiscoveryResponse(question,{kind})} hint={submitOnTap?'Saves this response.':undefined} selected={value?.kind===kind} onPress={()=>onChange({kind})}/></View>)}</View>
  </View>;
 }

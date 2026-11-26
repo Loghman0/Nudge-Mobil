@@ -23,7 +23,7 @@ type Page='controls'|'questions'|'compare'|'notes'|'recap'|'auth';
 export function ComponentGallery({theme,onClose}:{theme:Theme;onClose:()=>void}){
  const [page,setPage]=useState<Page>('controls'),[selected,setSelected]=useState(false),[text,setText]=useState(''),[notice,setNotice]=useState('');
  const [busy,setBusy]=useState(false),[sheet,setSheet]=useState(false),[drawer,setDrawer]=useState(false),[destination,setDestination]=useState<NativePage>('today');
- const [draft,setDraft]=useState(emptyDecisionDraft),[step,setStep]=useState<0|1|2|3>(0),[answer,setAnswer]=useState<DiscoveryResponse|null>(null);
+ const [draft,setDraft]=useState(emptyDecisionDraft),[step,setStep]=useState<0|1|2|3>(0),[answer,setAnswer]=useState<DiscoveryResponse|null>(null),[multiAnswer,setMultiAnswer]=useState<DiscoveryResponse|null>(null);
  const [sound,setSound]=useState(true),[quietHours,setQuietHours]=useState(false),[demoBusy,setDemoBusy]=useState(false);
  const {play,success}=useFeedback();
  const scroll=useRef<ScrollViewInstance>(null);
@@ -76,7 +76,9 @@ export function ComponentGallery({theme,onClose}:{theme:Theme;onClose:()=>void})
    <LoadingCard label="Loading your question…" theme={theme}/><StatusBanner theme={theme} tone="danger">Connection unavailable. Your draft is still here.</StatusBanner><Action label="Retry" theme={theme} onPress={()=>setNotice('Synthetic retry completed.')}/>
    <Card theme={theme}><Copy theme={theme} kind="title">No decisions yet</Copy><Copy theme={theme}>Start with two options you are considering.</Copy><Action label="Compare two options" theme={theme} primary onPress={()=>setPage('compare')}/></Card>
   </>}
-  {page==='questions'&&<><ProgressIndicator value={1} total={6} theme={theme}/><Card theme={theme} variant="task"><QuestionInput question={onboardingPool[0]} value={answer} onChange={setAnswer} theme={theme}/></Card><Action label="Clear selection" theme={theme} onPress={()=>setAnswer(null)}/></>}
+  {page==='questions'&&<><ProgressIndicator value={1} total={6} theme={theme}/><Card theme={theme} variant="task"><QuestionInput question={onboardingPool[0]} value={answer} onChange={setAnswer} theme={theme}/></Card><Action label="Clear selection" theme={theme} onPress={()=>setAnswer(null)}/>
+   {onboardingPool.some(question=>question.allowedResponses.includes('both'))&&<Card theme={theme} variant="task"><QuestionInput question={onboardingPool.find(question=>question.allowedResponses.includes('both'))!} value={multiAnswer} onChange={setMultiAnswer} theme={theme}/></Card>}
+  </>}
   {page==='compare'&&<DecisionForm theme={theme} api={decisionApi} draft={draft} onChange={setDraft} step={step} onStepChange={setStep} onStageChange={()=>scroll.current?.scrollTo({y:0,animated:false})} onCreate={input=>setNotice(`Validated ${input.options.length} options. This test did not save a comparison.`)} disabled={false} error=""/>}
   {page==='notes'&&<NoteReview api={noteApi} theme={theme} onBusyChange={setBusy}/>}
   {page==='recap'&&<MonthlyRecap api={noteApi} theme={theme} onBusyChange={setBusy}/>}

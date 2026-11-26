@@ -25,7 +25,7 @@ export function Action({label,onPress,theme,primary=false,variant='secondary',di
   {busy?<View pointerEvents="none" style={ui.actionBusy}><ActivityIndicator accessible={false} size="small" color={foreground}/></View>:null}
  </Pressable></Animated.View>;
 }
-export function Choice({label,onPress,theme,disabled=false,busy=false,selected=false,hint,style,dimmed=false,position,total}:Omit<ActionProps,'primary'|'variant'|'role'>&{dimmed?:boolean;position?:number;total?:number}){
+export function Choice({label,onPress,theme,disabled=false,busy=false,selected=false,hint,style,dimmed=false,position,total,multi=false}:Omit<ActionProps,'primary'|'variant'|'role'>&{dimmed?:boolean;position?:number;total?:number;multi?:boolean}){
  const [focused,setFocused]=useState(false),{play}=useFeedback();
  const reduced=useReducedMotion(),pressScale=useRef(new Animated.Value(1)).current;
  const sel=useRef(new Animated.Value(selected?1:0)).current,check=useRef(new Animated.Value(selected?1:0)).current,dim=useRef(new Animated.Value(dimmed?1:0)).current;
@@ -39,12 +39,12 @@ export function Choice({label,onPress,theme,disabled=false,busy=false,selected=f
  const press=(toValue:number)=>{pressScale.stopAnimation();if(reduced){pressScale.setValue(1);return;}Animated.timing(pressScale,{toValue,duration:toValue===1?motion.pressOut:motion.pressIn,useNativeDriver:true}).start();};
  const spoken=position&&total?`${label}, option ${position} of ${total}${selected?', selected':''}`:label;
  return <Animated.View accessible={false} style={{opacity:dim.interpolate({inputRange:[0,1],outputRange:[1,0.72]}),transform:[{scale:pressScale}]}}>
-  <Pressable accessibilityRole="button" accessibilityLabel={spoken} accessibilityHint={hint} accessibilityState={{selected,disabled:disabled||busy,busy}} disabled={disabled||busy} onPress={()=>{play();onPress();}} onPressIn={()=>press(0.98)} onPressOut={()=>press(1)} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
+  <Pressable accessibilityRole={multi?'checkbox':'button'} accessibilityLabel={spoken} accessibilityHint={hint} accessibilityState={multi?{checked:selected,disabled:disabled||busy,busy}:{selected,disabled:disabled||busy,busy}} disabled={disabled||busy} onPress={()=>{play();onPress();}} onPressIn={()=>press(0.98)} onPressOut={()=>press(1)} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
    style={({pressed})=>[ui.choice,{backgroundColor:pressed?theme.selection:theme.card,borderColor:focused?theme.text:theme.controlLine,opacity:disabled&&!busy?motion.disabledOpacity:1},style]}>
    <Animated.View accessible={false} pointerEvents="none" style={[ui.choiceTint,{backgroundColor:theme.selection,opacity:sel}]}/>
    <Animated.View accessible={false} pointerEvents="none" style={[ui.choiceRing,{borderColor:sel.interpolate({inputRange:[0,1],outputRange:[focused?theme.text:theme.controlLine,theme.accent]})}]}/>
    <Text style={[ui.actionText,{color:theme.text}]}>{label}</Text>
-   {busy?<ActivityIndicator accessible={false} color={theme.accent}/>:<Animated.View accessible={false} style={[ui.choiceIndicator,{borderColor:sel.interpolate({inputRange:[0,1],outputRange:[theme.controlLine,theme.accent]}),backgroundColor:sel.interpolate({inputRange:[0,1],outputRange:['rgba(0,0,0,0)',theme.accent]})}]}>
+   {busy?<ActivityIndicator accessible={false} color={theme.accent}/>:<Animated.View accessible={false} style={[ui.choiceIndicator,multi&&ui.choiceIndicatorSquare,{borderColor:sel.interpolate({inputRange:[0,1],outputRange:[theme.controlLine,theme.accent]}),backgroundColor:sel.interpolate({inputRange:[0,1],outputRange:['rgba(0,0,0,0)',theme.accent]})}]}>
     <Animated.View style={{opacity:check,transform:[{scale:check.interpolate({inputRange:[0,1],outputRange:[0.4,1]})}]}}>{selected?<CheckMark color={theme.onAccent}/>:null}</Animated.View>
    </Animated.View>}
   </Pressable>
@@ -190,7 +190,7 @@ export const ui=StyleSheet.create({
  stack:{gap:layout.space.md},smallStack:{gap:layout.space.sm},row:{flexDirection:'row',flexWrap:'wrap',gap:layout.space.sm,alignItems:'center'},
  action:{minHeight:layout.target,minWidth:layout.target,borderWidth:1,borderRadius:layout.radius.small,paddingHorizontal:layout.space.md,paddingVertical:layout.space.sm,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:layout.space.sm},
  actionText:{...typography.button,flexShrink:1},indicator:{width:layout.icon,height:layout.icon,alignItems:'center',justifyContent:'center'},checkStroke:{width:7,height:12,borderRightWidth:2,borderBottomWidth:2,transform:[{rotate:'45deg'},{translateY:-2}]},
- choice:{minHeight:layout.choiceHeight,borderWidth:1,borderRadius:layout.radius.control,padding:layout.space.md,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:layout.space.md},choiceIndicator:{width:layout.icon,height:layout.icon,borderWidth:1,borderRadius:layout.radius.pill,alignItems:'center',justifyContent:'center'},
+ choice:{minHeight:layout.choiceHeight,borderWidth:1,borderRadius:layout.radius.control,padding:layout.space.md,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:layout.space.md},choiceIndicator:{width:layout.icon,height:layout.icon,borderWidth:1,borderRadius:layout.radius.pill,alignItems:'center',justifyContent:'center'},choiceIndicatorSquare:{borderRadius:6},
  choiceTint:{position:'absolute',top:0,left:0,right:0,bottom:0,borderRadius:layout.radius.control},choiceRing:{position:'absolute',top:-1,left:-1,right:-1,bottom:-1,borderWidth:1,borderRadius:layout.radius.control},
  chip:{flexDirection:'row',alignItems:'center',gap:layout.space.xs,paddingHorizontal:layout.space.sm,paddingVertical:2,borderRadius:layout.radius.pill,alignSelf:'flex-start'},
  snackbar:{position:'absolute',left:layout.gutter,right:layout.gutter,bottom:layout.space.md,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:layout.space.md,paddingHorizontal:layout.space.md,paddingVertical:layout.space.sm,borderRadius:layout.radius.control},

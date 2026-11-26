@@ -40,11 +40,14 @@ device are marked DEVICE-PENDING and listed in the regression checklist.
 ## Accessibility
 - Icon-only controls use IconButton/TopBarAction with `label` (TalkBack reads it);
   ListRow rows are labeled by their text; toggles expose switch role/state.
+- Multi-answer preview questions expose `accessibilityRole="checkbox"` with a
+  checked state; single-answer choices stay buttons with selected state.
 - Status never color-only: every dot/pill pairs with text (Done/Due/Review/N due).
 - Reduce motion: MotionProvider reads AccessibilityInfo; ScreenTransition/Stagger
   fall back to fades; skeletons are static bars (shimmer disabled under reduce).
 - Touch targets: layout.target=48 minimum on rows/choices/buttons.
-- Font scale 1.0/1.15/1.3 and TalkBack traversal: DEVICE-PENDING (no emulator).
+- Font scale 1.3 rendered on the emulator (docs/after/04-fontscale-1.3.png);
+  full TalkBack traversal remains DEVICE-PENDING.
 
 ## Performance notes
 - All animations use native driver (opacity/transform only); no layout animation.
@@ -63,10 +66,41 @@ device are marked DEVICE-PENDING and listed in the regression checklist.
 - [ ] Offline banner + Retry; skeleton timing on slow network
 - [ ] 360×640 / 393×852 / 412×915 dp fit without scrolling (keyboard excepted)
 
+## Emulator run (2026-11-26, isolated AVD `nudge-test`)
+Pixel 5 profile, 1080×2340 @440dpi (393×852 dp), API 36 x86_64, `com.projectnudge.app`
+debug build served by Metro. `pm clear` is allowed only on this isolated AVD.
+
+Confirmed visually (screenshots in `docs/after/`):
+- Launch/opening, intro, six-question preview, results/sign-in, inline sign-in
+  validation error, 393×852 and 360×640 (`wm size 990x1760`) fits.
+- 2-choice "both" questions (e.g. *Which joke is more likely to get you?*) now use
+  square checkboxes, no "Both fit" pill, and a Continue button; selecting both
+  squares commits `{kind:'both'}`, and returning to the question restores both
+  checks (`13`–`17`). Single-answer questions keep circular indicators and
+  auto-advance.
+- A 5-choice question at 360×640 previously pushed "Neither fits" under the
+  pinned footer; compact choices are now 48dp with 6dp vertical padding and the
+  neutral pills sit on one row (`16`).
+- Development gallery question page renders the same multi-select component used
+  in Today (`23`–`26`); no account data involved.
+
+Not verified on this run: signed-in screens. The hosted Supabase project rejects
+autonomous account creation:
+- `auth/v1/settings` reports `mailer_autoconfirm: false`, `external.anonymous_users: false`, and Google as the only enabled provider.
+- `POST /auth/v1/signup` with a non-team address returns
+  `email rate limit exceeded` (the built-in sender only delivers to project-team
+  recipients), and `example.com` is rejected as `email_address_invalid`.
+Owner action needed to reach the signed-in area: add a confirmed test user in
+Supabase → Authentication → Users (Auto Confirm), or sign in personally on the
+isolated emulator (Google or that user's password). Never share the password or
+inbox with the agent. Until then, the regression checklist below stays open.
+
+`npm test` 115/115 and `npm run typecheck` pass on this change.
+
 ## Known issues / Suggestions (owner decision)
-1. No adb/emulator in this session: `docs/after/` screenshots and the
-   before/after table could not be produced; run the checklist above on the
-   isolated emulator AVD (never clear the owner's Redmi data).
+1. `docs/after/` now holds the emulator screenshots; the regression checklist
+   below still needs a signed-in pass (owner-gated sign-in as described above).
+   Run it only on the isolated AVD, never by clearing the owner's Redmi data.
 2. `gh` CLI is not installed, so the Phase 9 PR could not be opened from here;
    push `polish/ui-fixes` and open the PR from GitHub with the phase commit list.
 3. Dark theme tokens exist but runtime is light-only by design (theme.ts note).

@@ -31,6 +31,8 @@ import catalog from './src/core/questions.json';
 
 
 type Screen={kind:'intro'}|{kind:'question';index:number;editing:boolean}|{kind:'results'};
+const allowsBoth=(question:DiscoveryQuestion)=>question.format==='choice'&&question.allowedResponses.includes('both');
+const picksFor=(question:DiscoveryQuestion,response?:DiscoveryResponse)=>response?.kind==='choice'?[response.optionId]:response?.kind==='both'?question.choices?.map(choice=>choice.id)??[]:[];
 function NativePreview(){
  const auth=useNativeAuth();
  const theme=themes.light;
@@ -39,6 +41,7 @@ function NativePreview(){
  const {height:windowHeight}=useWindowDimensions();
  const compactPreview=windowHeight<700;
  const [pending,setPending]=useState<DiscoveryResponse>(),[error,setError]=useState('');
+ const [picks,setPicks]=useState<string[]>([]);
  const [signInOnly,setSignInOnly]=useState(false);
  const [Gallery,setGallery]=useState<ComponentType<{theme:Theme;onClose:()=>void}>|null>(null);
  const [draftReady,setDraftReady]=useState(false),[draft,setDraft]=useState<NativeDraft|null>(null);
@@ -75,6 +78,7 @@ function NativePreview(){
    const first=questions.findIndex(question=>!answers[question.id]);
    setScreen(first<0?{kind:'results'}:{kind:'question',index:first,editing:false});
    setPending(undefined);
+   setPicks(first<0?[]:picksFor(questions[first],answers[questions[first].id]));
   });
   return()=>listener.remove();
  },[accountId,answers,auth.busy,draftReady,questions]);
@@ -158,13 +162,13 @@ function NativePreview(){
   if(userRef.current!==userId)throw new Error('Your account changed. Sign in again.');
   draftRef.current=next;setDraft(next);
  }
- async function signOut(){try{const warning=await push.beforeSignOut().catch(()=>'Phone notification cleanup could not be confirmed. You can turn notifications off in Android settings.');if(accountId&&!auth.isCurrentUser(accountId))return;setDeepTarget(null);await clearDraft();if(accountId)await clearDecisionDeviceDraft(accountId);if(accountId&&!auth.isCurrentUser(accountId))return;await auth.signOut();setScreen({kind:'question',index:0,editing:false});setPending(undefined);if(warning)setError(warning);}finally{push.endSignOut();}}
+ async function signOut(){try{const warning=await push.beforeSignOut().catch(()=>'Phone notification cleanup could not be confirmed. You can turn notifications off in Android settings.');if(accountId&&!auth.isCurrentUser(accountId))return;setDeepTarget(null);await clearDraft();if(accountId)await clearDecisionDeviceDraft(accountId);if(accountId&&!auth.isCurrentUser(accountId))return;await auth.signOut();setScreen({kind:'question',index:0,editing:false});setPending(undefined);setPicks([]);if(warning)setError(warning);}finally{push.endSignOut();}}
  const scroll=useRef<ScrollViewInstance>(null);
  const question=screen.kind==='question'?questions[screen.index]:undefined;
  const openQuestion=useCallback((index:number,editing=false)=>{
   if(previewLock.current||draftRef.current?.claim){setError('This preview is waiting to save. Sign in to finish, or start again.');return;}
   const target=questions[index];if(!target)return;
-  setPending(answers[target.id]);setError('');setScreen({kind:'question',index,editing});
+  setPending(answers[target.id]);setPicks(picksFor(target,answers[target.id]));setError('');setScreen({kind:'question',index,editing});
  },[answers,questions]);
  const goBack=useCallback(()=>{
   if(opening||previewLock.current)return true;
@@ -200,7 +204,7 @@ function NativePreview(){
   const value:NativeDraft={version:3,createdAt:draftRef.current?.createdAt??Date.now(),plan,answers:next};
   draftRef.current=value;setDraft(value);setAnswers(next);setError('');
   if(screen.editing||screen.index===questions.length-1)setScreen({kind:'results'});
-  else{const index=screen.index+1;setPending(next[questions[index].id]);setScreen({kind:'question',index,editing:false});}
+  else{const index=screen.index+1,nextQuestion=questions[index];setPending(next[nextQuestion.id]);setPicks(picksFor(nextQuestion,next[nextQuestion.id]));setScreen({kind:'question',index,editing:false});}
   previewLock.current=false;
   void secureStorage.setItem(DRAFT_KEY,JSON.stringify(value)).catch(()=>setError('Could not save your preview on this device. Try again.'));
  }
@@ -224,11 +228,19 @@ function NativePreview(){
      <ProgressIndicator value={screen.index+1} total={questions.length} theme={theme}/>
      <Text accessibilityRole="header" style={[styles.question,compactPreview&&styles.questionCompact]}>{question.prompt}</Text>
      <View style={[base.answerList,compactPreview&&base.answerListCompact]}>
-      {question.choices?.map((choice,index)=><Stagger key={choice.id} index={index}><Choice label={choice.label} theme={theme}
-       style={compactPreview?base.choiceCompact:undefined}
-       hint="Saves this answer and opens the next question." selected={pending?.kind==='choice'&&pending.optionId===choice.id} onPress={()=>{const response={kind:'choice' as const,optionId:choice.id};setPending(response);void commit(response);}}/></Stagger> )}
+      {question.choices?.map((choice,index)=>{
+       const multi=allowsBoth(question),chosen=multi?picks.includes(choice.id):pending?.kind==='choice'&&pending.optionId===choice.id;
+       return <Stagger key={choice.id} index={index}><Choice label={choice.label} theme={theme} multi={multi}
+        style={compactPreview?base.choiceCompact:undefined}
+        hint={multi?'Select every answer that fits.':'Saves this answer and opens the next question.'} selected={chosen} onPress={()=>{
+         if(multi)setPicks(current=>current.includes(choice.id)?current.filter(id=>id!==choice.id):[...current,choice.id]);
+         else{const response={kind:'choice' as const,optionId:choice.id};setPending(response);void commit(response);}
+        }}/></Stagger>;
+      })}
      </View>
-     <View style={base.neutralRow}>{question.allowedResponses.filter(kind=>kind!=='skip').map(kind=><View key={kind} style={base.neutralChoice}><Action
+     {allowsBoth(question)&&<Action theme={theme} primary label="Continue" hint="Save these choices and open the next question." disabled={!picks.length}
+      onPress={()=>void commit(picks.length===(question.choices?.length??0)?{kind:'both'}:{kind:'choice',optionId:picks[0]})}/>}
+     <View style={base.neutralRow}>{question.allowedResponses.filter(kind=>kind!=='skip'&&!(allowsBoth(question)&&kind==='both')).map(kind=><View key={kind} style={base.neutralChoice}><Action
       label={describeDiscoveryResponse(question,{kind})} theme={theme} hint="Saves this answer and opens the next question." selected={pending?.kind===kind} onPress={()=>{setPending({kind});void commit({kind});}}/></View>)}</View>
      {error?<StatusBanner theme={theme} tone="danger">{error}</StatusBanner>:null}
     </>}
@@ -255,7 +267,7 @@ const base=StyleSheet.create({
  scroll:{flexGrow:1,paddingHorizontal:layout.gutter,paddingBottom:layout.space.xl},
  content:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',gap:layout.space.md,paddingTop:layout.space.sm},
  contentCompact:{gap:layout.space.sm,paddingTop:layout.space.xs},
- answerList:{gap:layout.space.sm},answerListCompact:{gap:layout.space.xs},choiceCompact:{minHeight:52,paddingVertical:8,paddingHorizontal:12},neutralRow:{flexDirection:'row',flexWrap:'wrap',gap:layout.space.sm},neutralChoice:{flex:1,minWidth:96},
+ answerList:{gap:layout.space.sm},answerListCompact:{gap:layout.space.xs},choiceCompact:{minHeight:48,paddingVertical:6,paddingHorizontal:12},neutralRow:{flexDirection:'row',flexWrap:'wrap',gap:layout.space.sm},neutralChoice:{flexGrow:1,flexBasis:150},
  introStage:{alignItems:'center',paddingVertical:layout.space.md},introMark:{width:72,height:72},
  previewFooter:{borderTopWidth:1,paddingHorizontal:layout.space.lg,paddingVertical:layout.space.sm},footerContent:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',gap:layout.space.sm,flexDirection:'row'},continueChoice:{flex:2},source:{gap:layout.space.xs,paddingTop:layout.space.sm},
 });
