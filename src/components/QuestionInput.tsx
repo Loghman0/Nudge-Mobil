@@ -39,7 +39,7 @@ export function QuestionInput({question,value,onChange,theme,disabled=false,writ
   <Copy theme={theme} kind="muted">Tap in your preferred order. Tap again to remove.</Copy>
   {question.choices?.map(choice=>{const index=groups.findIndex(group=>group.includes(choice.id));const chosen=index>=0;
    const full=!!question.ranking&&groups.flat().length>=Math.min(question.ranking.max,question.choices!.length);
-   return <Choice key={choice.id} label={`${chosen?`${index+1}. `:''}${choice.label}`} theme={theme} disabled={disabled||(!chosen&&full)} style={{minHeight:optionMinHeight}} selected={chosen} onPress={()=>rank(choice.id)}/>;})}
+   return <Choice key={choice.id} label={`${chosen?`${index+1}. `:''}${choice.label}`} theme={theme} disabled={disabled||(!chosen&&full)} style={{minHeight:optionMinHeight}} multi selected={chosen} onPress={()=>rank(choice.id)}/>;})}
   {question.ranking?.allowTies&&groups.length>1&&<Action label="Tie the last two places" theme={theme} disabled={disabled} onPress={()=>onChange({kind:'ranking',groups:[...groups.slice(0,-2),[...groups[groups.length-2],...groups[groups.length-1]]]})}/>}
   <Copy theme={theme} kind="muted" live>{groups.length?describeDiscoveryResponse(question,{kind:'ranking',groups}):`Choose up to ${Math.min(question.ranking?.max??question.choices?.length??0,question.choices?.length??0)}`}</Copy>
  </View>:null;

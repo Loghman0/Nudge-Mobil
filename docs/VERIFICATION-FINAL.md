@@ -209,3 +209,46 @@ Screens confirmed (`docs/after/40`–`62`):
   remaining on-device gap.
 - Device constraints kept: isolated AVD only, `install -r`, no sign-out, no
   Terms acceptance, no Pause/Delete.
+
+## Round 2 (2026-11-26, request: restore real n icon, audit every question, simplify multi-button pages)
+- Icon: the generator no longer draws an n. `scripts/make-icon-foreground.mjs`
+  now reads the original artwork `assets/adaptive-icon.png` (the squat white n,
+  transparent, 1024), emits every mipmap foreground at 108/162/216/324/432, a
+  fresh `assets/adaptive-icon-foreground.png`, and `assets/mark-white.png`
+  framed at 90% of 512 for the opening beat. Background stayed solid `#355db9`.
+  Device check: launcher tile is solid blue with the real glyph (`176`), opening
+  beat unchanged.
+- Question audit: catalog audit `Web/.local/audit-catalog.mts` re-run after the
+  input changes: 253 questions, 1,755 checks, 0 failures. Render-contract audit
+  (`Web/.local/audit-render.mts`, validator from `Mobil/src/core/validation.ts`):
+  every catalog question maps to a renderable input, 0 warnings. Device pass on
+  the dev gallery held earlier this round: scale, ranking (ties + order
+  summary), text, 5-choice, multi-select (square checks, both fit) — `169`–`175`.
+- Live wiring: answered a real Today question (Repair, money & consumption):
+  save settled into the next question, Today moved 16→17 of 20 (`177`–`181`),
+  and the answer appears first in You → Your answers with Change answer /
+  Delete (`186`). Ran Decide end to end (Coffee at home vs Coffee shop, cost 8
+  vs 3): comparison saved, verdict "Coffee at home fits your entered criteria
+  best", chose it, check-in row appeared, the decision shows in Journal as
+  "Choice made" (`187`–`195`, `205`).
+- Back behaviour: hardware back on an open Today question used to leave the app.
+  It now returns to the Today card ("Paused for now"); re-tapping Today does the
+  same. (`src/AccountScreen.tsx`)
+- Multi-button simplification:
+  - Decision detail: one primary per section; Refresh / extra option / copy /
+    let go / journal moved to the "More actions" sheet; Tomorrow / Next week /
+    pick a date / turn off moved to the "Check-in" sheet; Check-in only renders
+    once a choice is saved (`196`–`197`).
+  - Account & settings: four captioned groups (Profile, App, Privacy, Session)
+    with single rows; destructive items keep danger styling (`199`).
+  - You tab: captioned groups (Your history, Your data, Account) (`198`).
+  - Saved settings: each setting is one row (name, domain, meaning count);
+    Use in a comparison / Edit / Delete live in a titled sheet; the delete
+    confirm is its own card. Verified create → menu → delete on the AVD
+    (`200`–`203`).
+  - Starter preferences "Neither fits" label shortened; copy keeps the 4.5:1
+    contrast and the no-emoji rule.
+- Gallery gate: the temporary `||true` patch in `App.tsx` was reverted before the
+  final build; the release APK ignores `com.projectnudge.app://dev/gallery`
+  (`204`). Typecheck clean; 115 unit tests pass; release APK built and installed
+  with `install -r` on the isolated AVD only.

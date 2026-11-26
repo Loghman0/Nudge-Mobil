@@ -5,7 +5,7 @@ import type {Theme} from './theme';
 import {layout} from './theme';
 import {secureStorage} from './secure-storage';
 import {DecisionApi,DecisionApiError,assessCriteria,parseCriteria,type CreateDecisionInput,type DecisionRecord,type JournalPage,type DecisionStatus,type ReflectionInput,type JournalInput} from './decision-api';
-import {Action,ActionMenu,Card,Choice,Copy,IconButton,NavigationRow,StatusBanner,StatusDot,TopBar,ui,type StatusTone,type TopBarAction} from './components/native-ui';
+import {Action,ActionMenu,Card,Choice,Copy,IconButton,ListRow,NavigationRow,StatusBanner,StatusDot,TopBar,ui,type StatusTone,type TopBarAction} from './components/native-ui';
 import {FadeIn,useSkeleton} from './components/motion';
 import {FormSkeleton,RowsSkeleton} from './components/Skeletons';
 import {DecisionField,DecisionForm,decisionInput,emptyDecisionDraft,type DecisionDraft} from './components/DecisionForm';
@@ -31,7 +31,7 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
  const [formError,setFormError]=useState('');
  const [moreActions,setMoreActions]=useState(false);
  const [page,setPage]=useState<JournalPage|null>(null),[query,setQuery]=useState(''),[filter,setFilter]=useState<DecisionStatus|undefined>(),[category,setCategory]=useState<SettingCategory|undefined>(),[filters,setFilters]=useState(false),[searchOpen,setSearchOpen]=useState(false);
- const [showReminder,setShowReminder]=useState(false),[confirmAbandon,setConfirmAbandon]=useState(false);
+ const [showReminder,setShowReminder]=useState(false),[checkinMenu,setCheckinMenu]=useState(false),[confirmAbandon,setConfirmAbandon]=useState(false);
  const [checkinAsk,setCheckinAsk]=useState<string|null>(null),[checkinBusy,setCheckinBusy]=useState(false);
  const pushControls=useNativePushControls();
  const [showPriority,setShowPriority]=useState(false),[priority,setPriority]=useState('');
@@ -199,7 +199,8 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
     <Copy theme={theme} kind="muted">{record.context.domain??record.category}{record.context.goal?' · '+record.context.goal:''}</Copy>
     {record.status==='abandoned'&&<Copy theme={theme}>Set aside in your journal.</Copy>}
     <DecisionEvidence theme={theme} record={record} disabled={disabled||!!pending} onRefresh={()=>void refreshComparison()} onCopy={()=>copyRecord()} onPrioritize={()=>copyRecord(true)}/>
-    {record.decision_options.map(option=><View key={option.id} style={ui.smallStack}>{record.status==='open'?<Choice label={`Choose ${option.label}`} theme={theme} selected={choice===option.id} disabled={disabled} onPress={()=>setChoice(option.id)}/>:<><Copy theme={theme} kind="title">{option.label}</Copy>{record.selected_option_id===option.id&&<Copy theme={theme}>Your saved choice</Copy>}</>}{!!record.context.optionDetails?.[option.label]&&<Copy theme={theme} kind="muted">{record.context.optionDetails[option.label]}</Copy>}</View>)}
+    <Copy theme={theme} kind="title">Options</Copy>
+    {record.decision_options.map(option=><View key={option.id} style={ui.smallStack}>{record.status==='open'?<Choice label={option.label} theme={theme} selected={choice===option.id} disabled={disabled} onPress={()=>setChoice(option.id)}/>:<><Copy theme={theme} kind="title">{option.label}</Copy>{record.selected_option_id===option.id&&<Copy theme={theme}>Your saved choice</Copy>}</>}{!!record.context.optionDetails?.[option.label]&&<Copy theme={theme} kind="muted">{record.context.optionDetails[option.label]}</Copy>}</View>)}
     {choice&&<Card theme={theme}><Copy theme={theme}>Save {record.decision_options.find(o=>o.id===choice)?.label} as your choice?</Copy><Action label="Save my choice" theme={theme} primary disabled={disabled} onPress={()=>void choose()}/><Action label="Keep deciding" theme={theme} disabled={disabled} onPress={()=>setChoice(null)}/></Card>}
     {(record.status==='decided'||record.status==='reflected')&&!!record.context.domain&&SETTING_CATEGORIES.some(category=>category===record.category)&&
      (showPriority?<Card theme={theme}>
@@ -207,14 +208,15 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
       <Copy theme={theme} kind="muted">You can reuse this priority for {record.context.domain} decisions.</Copy>
       <Action label="Save priority" theme={theme} primary disabled={disabled||!priority.trim()} onPress={()=>void rememberPriority()}/>
       <Action label="Cancel" theme={theme} disabled={disabled} onPress={()=>setShowPriority(false)}/>
-     </Card>:<Action label="Remember what mattered" theme={theme} disabled={disabled} onPress={()=>{setPriority(record.context.goal?.length&&record.context.goal.length<=80?record.context.goal:'');setShowPriority(true);}}/>)}
-    <Action label={moreActions?'Hide decision actions':'More decision actions'} theme={theme} disabled={busy} onPress={()=>setMoreActions(!moreActions)}/>
-    {moreActions&&record.status==='open'&&<Card theme={theme}><Action label="Let it go" theme={theme} disabled={disabled} onPress={()=>setConfirmAbandon(true)}/><Action label="Refresh with current knowledge" theme={theme} disabled={disabled} onPress={()=>void refreshComparison()}/>{record.decision_options.length<8&&<Action label={showExtra?'Cancel extra option':'Compare one more option'} theme={theme} disabled={disabled} onPress={()=>setShowExtra(!showExtra)}/>}{showExtra&&<><DecisionField label="Extra option" value={extra} onChange={setExtra} theme={theme} maxLength={80}/><Action label="Add and refresh comparison" theme={theme} disabled={disabled||!extra.trim()} onPress={()=>void refreshComparison()}/></>}</Card>}
+     </Card>:<ListRow icon="bookmark-outline" label="Remember what mattered" description="Reuse this priority next time" theme={theme} divider disabled={disabled} onPress={()=>{setPriority(record.context.goal?.length&&record.context.goal.length<=80?record.context.goal:'');setShowPriority(true);}}/>)}
     {record.status==='decided'&&<Card theme={theme}><Action label={showReflection?'Cancel reflection':'Reflect on this choice'} theme={theme} primary disabled={disabled} onPress={()=>{setShowReflection(!showReflection);setRating(null);setNotes('');setFollowups({rating:3});}}/>
-     {showReflection&&<View style={ui.stack}><Copy theme={theme} kind="title">How did it go?</Copy><View style={ui.row}>{[1,2,3,4,5].map(value=><Action key={value} label={String(value)} hint={`${value} out of 5`} theme={theme} selected={rating===value} disabled={disabled} onPress={()=>setRating(value)}/>)}</View><Copy theme={theme} kind="muted">1: went poorly · 5: went well</Copy>{(['wouldRepeat','hasRegrets','wouldRecommend','wouldChooseAgain'] as const).map(key=><View key={key} style={ui.smallStack}><Copy theme={theme}>{{wouldRepeat:'Would you repeat the experience?',hasRegrets:'Do you have regrets?',wouldRecommend:'Would you recommend it?',wouldChooseAgain:'Would you choose it again?'}[key]}</Copy><View style={ui.row}>{([true,false,null] as const).map(value=><Action key={String(value)} label={value===null?'Leave unanswered':value?'Yes':'No'} theme={theme} selected={(followups[key]??null)===value} disabled={disabled} onPress={()=>setFollowups({...followups,[key]:value})}/>)}</View></View>)}<DecisionField label="Reflection notes (optional)" value={notes} onChange={setNotes} theme={theme} maxLength={500} multiline/><Action label="Save reflection" theme={theme} primary disabled={disabled||rating===null} onPress={()=>void reflect()}/></View>}
-     <Copy theme={theme} kind="title">Check in later</Copy><Copy theme={theme} kind="muted">{record.reminder_enabled&&record.reflection_due_at?'Scheduled for '+new Date(record.reflection_due_at).toLocaleString():'No check-in scheduled.'}</Copy><Action label="Check in tomorrow" theme={theme} disabled={disabled} onPress={()=>void schedule(1)}/><Action label="Check in next week" theme={theme} disabled={disabled} onPress={()=>void schedule(7)}/><Action label="Choose date and time" theme={theme} disabled={disabled} onPress={()=>setShowReminder(true)}/>{record.reminder_enabled&&<Action label="Turn off this check-in" theme={theme} disabled={disabled} onPress={()=>void schedule(null)}/>}</Card>}
+     {showReflection&&<View style={ui.stack}><Copy theme={theme} kind="title">How did it go?</Copy><View style={ui.row}>{[1,2,3,4,5].map(value=><Action key={value} label={String(value)} hint={`${value} out of 5`} theme={theme} selected={rating===value} disabled={disabled} onPress={()=>setRating(value)}/>)}</View><Copy theme={theme} kind="muted">1: went poorly · 5: went well</Copy>{(['wouldRepeat','hasRegrets','wouldRecommend','wouldChooseAgain'] as const).map(key=><View key={key} style={ui.smallStack}><Copy theme={theme}>{{wouldRepeat:'Would you repeat it?',hasRegrets:'Any regrets?',wouldRecommend:'Recommend it?',wouldChooseAgain:'Choose it again?'}[key]}</Copy><View style={ui.row}>{([true,false,null] as const).map(value=><Action key={String(value)} label={value===null?'Skip':value?'Yes':'No'} theme={theme} selected={(followups[key]??null)===value} disabled={disabled} onPress={()=>setFollowups({...followups,[key]:value})}/>)}</View></View>)}<DecisionField label="Reflection notes (optional)" value={notes} onChange={setNotes} theme={theme} maxLength={500} multiline/><Action label="Save reflection" theme={theme} primary disabled={disabled||rating===null} onPress={()=>void reflect()}/></View>}
+    </Card>}
+    {record.status==='decided'&&<Card theme={theme} style={{paddingVertical:4,gap:0}}>
+     <ListRow icon="alarm-outline" label="Check-in" description={record.reminder_enabled&&record.reflection_due_at?'Scheduled for '+new Date(record.reflection_due_at).toLocaleString():'No check-in scheduled'} dot={record.reminder_enabled?'due':undefined} theme={theme} disabled={disabled} onPress={()=>setCheckinMenu(true)}/>
+    </Card>}
+    <ListRow icon="ellipsis-horizontal-circle-outline" label="More actions" description="Refresh, copy or set aside" theme={theme} disabled={busy} onPress={()=>setMoreActions(true)}/>
     {record.decision_reflections.map((reflection,index)=><Card key={index} theme={theme}><Copy theme={theme} kind="title">Your reflection</Copy><Copy theme={theme}>{reflection.rating} / 5</Copy>{!!reflection.notes&&<Copy theme={theme}>{reflection.notes}</Copy>}</Card>)}
-    {moreActions&&<><Action label="Copy and review this comparison" theme={theme} disabled={disabled||!!pending} onPress={()=>copyRecord()}/><Action label="Back to journal" theme={theme} disabled={busy} onPress={()=>{setSurface('journal');void loadJournal();}}/></>}
    </>}
    {surface==='detail'&&!record&&!loading&&<Action label="Open your journal" theme={theme} primary onPress={()=>{setSurface('journal');void loadJournal();}}/>}
   </ScrollView>}
@@ -227,6 +229,23 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
   <ReminderSheet visible={showReminder} dueAt={record?.reflection_due_at??null} theme={theme} busy={busy} onClose={()=>setShowReminder(false)} onSave={dueAt=>void scheduleAt(dueAt)}/>
 
   <ActionMenu visible={confirmAbandon} title="Set this decision aside?" theme={theme} onClose={()=>{if(!busy)setConfirmAbandon(false);}}><Copy theme={theme}>Keep it in your journal without choosing an option.</Copy><Action label="Let it go" theme={theme} primary busy={busy} onPress={()=>void abandon()}/><Action label="Keep deciding" theme={theme} disabled={busy} onPress={()=>setConfirmAbandon(false)}/></ActionMenu>
+  <ActionMenu visible={moreActions} title="Decision actions" theme={theme} onClose={()=>{if(!busy){setMoreActions(false);setShowExtra(false);}}} footer={<Action label="Done" theme={theme} variant="quiet" disabled={busy} onPress={()=>{setMoreActions(false);setShowExtra(false);}}/>}>
+   {record?.status==='open'&&<>
+    <ListRow icon="refresh-outline" label="Refresh comparison" description="Use what you know today" theme={theme} divider disabled={disabled} onPress={()=>{setMoreActions(false);void refreshComparison();}}/>
+    {record.decision_options.length<8&&<ListRow icon="add-circle-outline" label={showExtra?'Hide extra option':'Compare one more option'} theme={theme} divider disabled={disabled} onPress={()=>setShowExtra(!showExtra)}/>}
+    {showExtra&&<View style={ui.smallStack}><DecisionField label="Extra option" value={extra} onChange={setExtra} theme={theme} maxLength={80}/><Action label="Add and refresh" theme={theme} primary disabled={disabled||!extra.trim()} onPress={()=>{setMoreActions(false);setShowExtra(false);void refreshComparison();}}/></View>}
+   </>}
+   <ListRow icon="copy-outline" label="Copy comparison" description="Review the same inputs again" theme={theme} divider disabled={disabled||!!pending} onPress={()=>{setMoreActions(false);copyRecord();}}/>
+   {record?.status==='open'&&<ListRow icon="arrow-undo-outline" label="Let it go" description="Keep it without choosing" theme={theme} divider tone="danger" disabled={disabled} onPress={()=>{setMoreActions(false);setConfirmAbandon(true);}}/>}
+   <ListRow icon="albums-outline" label="Back to journal" theme={theme} disabled={busy} onPress={()=>{setMoreActions(false);setSurface('journal');void loadJournal();}}/>
+  </ActionMenu>
+  <ActionMenu visible={checkinMenu} title="Check-in" theme={theme} onClose={()=>setCheckinMenu(false)}>
+   <Copy theme={theme} kind="muted">{record?.reminder_enabled&&record.reflection_due_at?'Scheduled for '+new Date(record.reflection_due_at).toLocaleString():'No check-in scheduled.'}</Copy>
+   <ListRow icon="sunny-outline" label="Tomorrow" theme={theme} divider disabled={disabled} onPress={()=>{setCheckinMenu(false);void schedule(1);}}/>
+   <ListRow icon="calendar-outline" label="Next week" theme={theme} divider disabled={disabled} onPress={()=>{setCheckinMenu(false);void schedule(7);}}/>
+   <ListRow icon="time-outline" label="Pick a date" theme={theme} divider disabled={disabled} onPress={()=>{setCheckinMenu(false);setShowReminder(true);}}/>
+   {record?.reminder_enabled&&<ListRow icon="notifications-off-outline" label="Turn off" theme={theme} disabled={disabled} onPress={()=>{setCheckinMenu(false);void schedule(null);}}/>}
+  </ActionMenu>
   <ActionMenu visible={!!checkinAsk} title="Check in tomorrow?" theme={theme} onClose={()=>{if(!checkinBusy)setCheckinAsk(null);}} footer={
    <>
     <Action label="Enable notifications" theme={theme} primary busy={checkinBusy} disabled={checkinBusy} onPress={()=>void enableCheckin()}/>

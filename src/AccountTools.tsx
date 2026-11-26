@@ -148,16 +148,22 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
       <Action label="Reload account" theme={theme} disabled={busy} onPress={()=>void reload()}/></Card>}
      {uncertain&&!error&&<Action label="Reload account before continuing" theme={theme} disabled={busy} onPress={()=>void reload()}/>}
      {section==='menu'&&!showSettings&&<>
+      <Copy theme={theme} kind="caption">Profile</Copy>
       <Card theme={theme} style={styles.rowCard}>
-       <ListRow compact divider icon="person-circle-outline" label="Edit profile" theme={theme} disabled={disabled} onPress={()=>setSection('basics')}/>
+       <ListRow compact icon="person-circle-outline" label="Edit profile" description="Name, country, language" theme={theme} disabled={disabled} onPress={()=>setSection('basics')}/>
+      </Card>
+      <Copy theme={theme} kind="caption">App</Copy>
+      <Card theme={theme} style={styles.rowCard}>
        <ListRow compact divider icon="volume-high-outline" label="Gentle sounds" theme={theme} disabled={disabled} toggle={{value:feedback.preferences.sound,onChange:value=>void feedback.setPreference('sound',value)}}/>
        <ListRow compact icon="notifications-outline" label="Check-ins" value={checksDue>0?`${checksDue} due`:'None due'} dot={checksDue>0?'due':undefined} theme={theme} disabled={disabled} onPress={()=>void loadChecks()}/>
       </Card>
+      <Copy theme={theme} kind="caption">Privacy</Copy>
       <Card theme={theme} style={styles.rowCard}>
        <ListRow compact divider icon="shield-checkmark-outline" label="Privacy and data" theme={theme} disabled={disabled} onPress={()=>setSection('privacy')}/>
        <ListRow compact divider icon="document-text-outline" label="Privacy policy" theme={theme} disabled={disabled} onPress={onPrivacyPage??(()=>void openPolicy('/privacy'))}/>
        <ListRow compact icon="reader-outline" label="Terms" status={data&&data.profile.terms_version!==data.policyVersion?{tone:'pending',text:'Review'}:undefined} theme={theme} disabled={disabled} onPress={()=>setSection('terms')}/>
       </Card>
+      <Copy theme={theme} kind="caption">Session</Copy>
       <Card theme={theme} style={styles.rowCard}>
        <ListRow compact divider icon="log-out-outline" label="Sign out" theme={theme} disabled={disabled} onPress={()=>setSignOutOpen(true)}/>
        <ListRow compact icon="exit-outline" label="Leave Nudge" tone="danger" theme={theme} disabled={disabled||!onExitPage} onPress={()=>onExitPage?.()}/>

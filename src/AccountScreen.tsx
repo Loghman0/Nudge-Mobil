@@ -275,10 +275,17 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
  const tabDots={today:!!(profile?.available&&next?.question&&!next.answered&&!dailyDone),you:checksDue>0||youHint};
  useEffect(()=>{const listener=BackHandler.addEventListener('hardwareBackPress',()=>{
   if(showTopics){setShowTopics(false);return true;}
+  if(tab==='today'&&next?.question){closeQuestion();return true;}
   if(tab==='recent'||tab==='about'||tab==='tools'||tab==='account'||tab==='privacy'||tab==='exit'){setTab('you');return true;}
   if(tab!=='today'){setTab('today');return true;}
   return false;
- });return()=>listener.remove();},[tab,showTopics]);
+ });return()=>listener.remove();},[tab,showTopics,next]);
+
+ function closeQuestion(){
+  if(!next?.question)return;
+  setNext({question:null,reason:'pause',generation:next.generation});
+  setValue(null);setQuestionError('');
+ }
 
  // A failed mutation keeps its exact closure, UUID, revision, payload and privacy generation.
  async function perform(job:Job):Promise<boolean>{
@@ -531,12 +538,15 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
        {!!userEmail&&<Copy theme={theme} kind="caption">{userEmail}</Copy>}
       </View>
      </View>
+     <Copy theme={theme} kind="caption">Your history</Copy>
      <ListRow divider icon="sparkles-outline" label="Your reflections" description="Notices & preferences" theme={theme} onPress={()=>setTab('about')}/>
-     <ListRow divider icon="reader-outline" label="Your answers" description="Review saved answers" theme={theme} onPress={()=>setTab('recent')}/>
-     <ListRow divider icon="grid-outline" label="Tools & data" description="Memories & data" theme={theme} onPress={()=>setTab('tools')}/>
+     <ListRow icon="reader-outline" label="Your answers" description="Review saved answers" theme={theme} onPress={()=>setTab('recent')}/>
+     <Copy theme={theme} kind="caption">Your data</Copy>
+     <ListRow icon="grid-outline" label="Tools & data" description="Memories & data" theme={theme} onPress={()=>setTab('tools')}/>
+     <Copy theme={theme} kind="caption">Account</Copy>
      <ListRow divider icon="settings-outline" label="Account & settings" description="Profile & privacy" status={checksDue>0?{tone:'due',text:`${checksDue} due`}:undefined} theme={theme} onPress={()=>setTab('account')}/>
      <ListRow divider icon="document-text-outline" label="Privacy policy" description="What we collect" theme={theme} onPress={()=>setTab('privacy')}/>
-     <ListRow divider icon="exit-outline" label="Pause or delete" description="Leave Nudge" theme={theme} onPress={()=>setTab('exit')}/>
+     <ListRow icon="exit-outline" label="Pause or delete" description="Leave Nudge" theme={theme} onPress={()=>setTab('exit')}/>
     </View>}
     </FadeIn>}
    </View>
@@ -562,7 +572,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
    <ListRow label={`I am ${termsPrompt?.minimumAge??16} or older`} theme={theme} toggle={{value:termsEligible,onChange:setTermsEligible}}/>
    <ListRow label="I accept both" theme={theme} toggle={{value:termsAccepted,onChange:setTermsAccepted}}/>
   </ActionMenu>
-  <BottomTabBar value={bottomTab} dots={tabDots} theme={theme} onChange={next=>{if(next==='today')setTab('today');else if(next==='decide')openDecision('compare');else if(next==='journal')openDecision('journal');else setTab('you');}}/>
+  <BottomTabBar value={bottomTab} dots={tabDots} theme={theme} onChange={next=>{if(next==='today'){if(tab==='today')closeQuestion();setTab('today');}else if(next==='decide')openDecision('compare');else if(next==='journal')openDecision('journal');else setTab('you');}}/>
   {profile?.available&&<AnswerMilestone userId={userId} count={new Set(profile.answers.filter(answer=>answer.response.kind!=='skip').map(answer=>answer.questionId)).size} theme={theme}/>}
  </View>;
 }
