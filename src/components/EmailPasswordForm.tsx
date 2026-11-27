@@ -4,7 +4,8 @@ import {layout,type Theme} from '../theme';
 import {Action,Copy,StatusBanner,ui} from './native-ui';
 import {TextField} from './TextField';
 import {ScreenTransition} from './motion';
-import {authSubmitLabel,friendlyAuthError,validateAuthFields,type AuthFieldErrors,type AuthMode} from '../auth-form';
+import {friendlyAuthError,validateAuthFields,type AuthFieldErrors,type AuthMode} from '../auth-form';
+import {t,useLocale} from '../i18n';
 
 type EmailPasswordFormProps={
  theme:Theme;busy?:boolean;signInOnly?:boolean;
@@ -12,6 +13,7 @@ type EmailPasswordFormProps={
  onSignUp:(email:string,password:string)=>Promise<{needsConfirmation:boolean}>;
 };
 export function EmailPasswordForm({theme,busy=false,signInOnly=false,onSignIn,onSignUp}:EmailPasswordFormProps){
+ useLocale();
  const [mode,setMode]=useState<AuthMode>('signin');
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[confirm,setConfirm]=useState('');
  const [errors,setErrors]=useState<AuthFieldErrors>({}),[formError,setFormError]=useState(''),[notice,setNotice]=useState('');
@@ -42,36 +44,36 @@ export function EmailPasswordForm({theme,busy=false,signInOnly=false,onSignIn,on
    if(mode==='signin'){await onSignIn(trimmed,password);setPassword('');}
    else{
     const result=await onSignUp(trimmed,password);setPassword('');setConfirm('');
-    if(result.needsConfirmation){setNotice('Check your inbox to confirm your email, then sign in.');setMode('signin');}
+    if(result.needsConfirmation){setNotice(t('email.confirmNotice'));setMode('signin');}
    }
   }catch(e){setFormError(e instanceof Error?e.message:friendlyAuthError(e,mode));}
   finally{setSubmitting(false);}
  }
  return <View style={ui.stack}>
-  <View style={styles.divider}><View style={[styles.line,{backgroundColor:theme.line}]}/><Copy theme={theme} kind="caption">or use email</Copy><View style={[styles.line,{backgroundColor:theme.line}]}/></View>
+  <View style={styles.divider}><View style={[styles.line,{backgroundColor:theme.line}]}/><Copy theme={theme} kind="caption">{t('email.or')}</Copy><View style={[styles.line,{backgroundColor:theme.line}]}/></View>
   {!signInOnly&&<View style={ui.row} accessibilityRole="tablist">
-   <View style={styles.tab}><Action role="tab" label="Sign in" theme={theme} selected={mode==='signin'} disabled={blocked} onPress={()=>switchMode('signin')}/></View>
-   <View style={styles.tab}><Action role="tab" label="Create account" theme={theme} selected={mode==='signup'} disabled={blocked} onPress={()=>switchMode('signup')}/></View>
+   <View style={styles.tab}><Action role="tab" label={t('email.signin')} theme={theme} selected={mode==='signin'} disabled={blocked} onPress={()=>switchMode('signin')}/></View>
+   <View style={styles.tab}><Action role="tab" label={t('email.create')} theme={theme} selected={mode==='signup'} disabled={blocked} onPress={()=>switchMode('signup')}/></View>
   </View>}
   <ScreenTransition identity={mode}>
    <View style={ui.stack}>
-    <TextField label="Email" value={email} onChange={value=>change('email',value)} onBlur={()=>blur('email')} theme={theme} error={errors.email} disabled={blocked}
+    <TextField label={t('email.email')} value={email} onChange={value=>change('email',value)} onBlur={()=>blur('email')} theme={theme} error={errors.email} disabled={blocked}
      keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" placeholder="you@example.com"
      returnKeyType="next" onSubmitEditing={()=>passwordRef.current?.focus()} inputRef={emailRef}/>
-    <TextField key={`password-${mode}`} label="Password" value={password} onChange={value=>change('password',value)} onBlur={()=>blur('password')} theme={theme} error={errors.password}
-     hint={mode==='signup'?'At least 8 characters.':undefined} secure disabled={blocked}
+    <TextField key={`password-${mode}`} label={t('email.password')} value={password} onChange={value=>change('password',value)} onBlur={()=>blur('password')} theme={theme} error={errors.password}
+     hint={mode==='signup'?t('email.passwordHint'):undefined} secure disabled={blocked}
      autoComplete={mode==='signup'?'new-password':'password'} textContentType={mode==='signup'?'newPassword':'password'}
-     placeholder={mode==='signup'?'Create a password':'Your password'} returnKeyType={mode==='signup'?'next':'done'}
+     placeholder={mode==='signup'?t('email.createPlaceholder'):t('email.passwordPlaceholder')} returnKeyType={mode==='signup'?'next':'done'}
      onSubmitEditing={mode==='signup'?()=>confirmRef.current?.focus():()=>void submit()} inputRef={passwordRef}/>
-    {mode==='signup'&&<TextField label="Confirm password" value={confirm} onChange={value=>change('confirm',value)} onBlur={()=>blur('confirm')} theme={theme} error={errors.confirm}
-     secure disabled={blocked} autoComplete="new-password" textContentType="newPassword" placeholder="Repeat your password" returnKeyType="done"
+    {mode==='signup'&&<TextField label={t('email.confirm')} value={confirm} onChange={value=>change('confirm',value)} onBlur={()=>blur('confirm')} theme={theme} error={errors.confirm}
+     secure disabled={blocked} autoComplete="new-password" textContentType="newPassword" placeholder={t('email.repeatPlaceholder')} returnKeyType="done"
      onSubmitEditing={()=>void submit()} inputRef={confirmRef}/>}
    </View>
   </ScreenTransition>
   {formError?<StatusBanner theme={theme} tone="danger">{formError}</StatusBanner>:null}
   {notice?<StatusBanner theme={theme} tone="success">{notice}</StatusBanner>:null}
-  <Action primary label={authSubmitLabel(mode)} theme={theme} busy={submitting} disabled={blocked} onPress={()=>void submit()}/>
-  {!signInOnly&&<Copy theme={theme} kind="caption">{mode==='signin'?'New to Nudge? Create an account above.':'We’ll email you a confirmation link before you can sign in.'}</Copy>}
+  <Action primary label={mode==='signin'?t('email.signin'):t('email.create')} theme={theme} busy={submitting} disabled={blocked} onPress={()=>void submit()}/>
+  {!signInOnly&&<Copy theme={theme} kind="caption">{mode==='signin'?t('email.newHere'):t('email.confirmNotice')}</Copy>}
  </View>;
 }
 const styles=StyleSheet.create({

@@ -2,6 +2,7 @@ import {useState,type ComponentRef,type Ref} from 'react';
 import {Pressable,StyleSheet,Text,TextInput,View,type KeyboardTypeOptions,type StyleProp,type TextInputProps,type ViewStyle} from 'react-native';
 import {layout,typography,type Theme} from '../theme';
 import {Copy,ui} from './native-ui';
+import {t,useLocale} from '../i18n';
 
 type TextFieldProps={
  label:string;value:string;onChange:(value:string)=>void;theme:Theme;
@@ -13,6 +14,7 @@ type TextFieldProps={
  onBlur?:()=>void;onFocus?:()=>void;inputRef?:Ref<ComponentRef<typeof TextInput>>;style?:StyleProp<ViewStyle>;
 };
 export function TextField({label,value,onChange,theme,error,hint,secure=false,disabled=false,keyboardType='default',autoCapitalize='sentences',autoCorrect=false,maxLength,placeholder,autoComplete,textContentType,returnKeyType,onSubmitEditing,onBlur,onFocus,inputRef,style}:TextFieldProps){
+ useLocale();
  const [focused,setFocused]=useState(false),[revealed,setRevealed]=useState(false);
  const borderColor=error?theme.danger:focused?theme.accent:theme.controlLine;
  return <View style={[ui.smallStack,style]}>
@@ -24,9 +26,9 @@ export function TextField({label,value,onChange,theme,error,hint,secure=false,di
     autoComplete={autoComplete} textContentType={textContentType} returnKeyType={returnKeyType} onSubmitEditing={onSubmitEditing}
     onFocus={()=>{setFocused(true);onFocus?.();}} onBlur={()=>{setFocused(false);onBlur?.();}}
     style={[field.input,{color:theme.text}]}/>
-   {secure?<Pressable accessibilityRole="button" accessibilityLabel={revealed?`Hide ${label}`:`Show ${label}`} accessibilityState={{disabled}} disabled={disabled}
+   {secure?<Pressable accessibilityRole="button" accessibilityLabel={`${revealed?t('field.hide'):t('field.show')} ${label}`} accessibilityState={{disabled}} disabled={disabled}
     onPress={()=>setRevealed(current=>!current)} style={({pressed})=>[field.toggle,{backgroundColor:pressed?theme.selection:'transparent'}]}>
-    <Text style={[typography.caption,{color:theme.accent,fontWeight:'600'}]}>{revealed?'Hide':'Show'}</Text>
+    <Text style={[typography.caption,{color:theme.accent,fontWeight:'600'}]}>{revealed?t('field.hide'):t('field.show')}</Text>
    </Pressable>:null}
   </View>
   {error?<Text accessibilityLiveRegion="polite" style={[typography.caption,{color:theme.danger}]}>{error}</Text>:hint?<Copy theme={theme} kind="caption">{hint}</Copy>:null}

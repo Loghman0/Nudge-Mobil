@@ -252,3 +252,48 @@ Screens confirmed (`docs/after/40`–`62`):
   final build; the release APK ignores `com.projectnudge.app://dev/gallery`
   (`204`). Typecheck clean; 115 unit tests pass; release APK built and installed
   with `install -r` on the isolated AVD only.
+
+## Round 3 (2026-11-27, request: centered icon, richer Today, dark mode, first-run language choice)
+Version 0.10.0 / versionCode 20. Release APK built with `assembleRelease` and
+installed on the isolated AVD `emulator-5554` (`install -r`; `pm clear` only on
+that AVD). `npx tsc --noEmit` clean, `npm test` 126/126.
+
+- **Launcher icon.** Regenerated `mipmap-*/ic_launcher_foreground.png` and
+  `assets/adaptive-icon-foreground.png` from `assets/icon.png`, art at 90% and
+  centered inside the 66/108 safe zone on solid `#355db9` — no zoom, no white
+  ring, glyph fully visible on the home screen (`design/evidence` round files,
+  `docs/tmp/r18-icon-zoom.png`).
+- **Today when finished.** The Done-for-today card no longer stands alone: it
+  shows the answer count, a 7-day week pulse, streak chip, "Review answers",
+  "One more question" (when under the daily goal), a Decide shortcut and a
+  tomorrow-focus row; the one-shot confetti still fires at the goal.
+- **Dark mode.** Settings → Appearance (System / Light / Dark) persists in
+  `nudge.appearance.v1` and drives `theme.ts` through
+  `useAppearancePreference`. Root cause of dark never activating: expo-system-ui
+  had generated `expo_system_ui_user_interface_style = light`, which pins
+  `AppCompatDelegate` night mode. It is now `automatic`, so the app follows the
+  system and the in-app setting still wins. Verified live on the emulator with
+  `cmd uimode night yes|no` and via the setting: intro, questions, results,
+  auth, pickers and sheets all swap correctly (`docs/tmp/r21`–`r25`). Signed-in
+  screens could not be re-photographed (no test credentials on the AVD, owner
+  signs in personally); they consume the same tokens, so they follow the same
+  palette.
+- **First-run language choice.** A 12-language picker (English, Español,
+  Français, Deutsch, Português, Русский, Türkçe, 日本語, 中文, العربية, हिन्दी,
+  Bahasa Indonesia) shows on first open before the intro; the choice persists in
+  `nudge.locale.v1` and the six questions, results/auth, field Show/Hide labels
+  and "N of 6" progress render in it. Arabic switches the whole layout to RTL
+  after one automatic relaunch (`reloadAppAsync`) guarded by the
+  pending/choosing/done state. Spot-checked on the AVD: picker (12 rows), Arabic
+  intro + all six questions + results + auth, German intro/Q1, Russian intro,
+  Japanese intro → Q1–Q6 → results, Japanese sign-in.
+- **Japanese polish.** Fixed clipped or unnatural strings found in the device
+  pass: the sign-in link is now "アカウントをお持ちの方", pause/delete is
+  "一時停止・削除", the done card reads "{count}件の回答。今日は充分です。", error
+  lines use full sentences, and the six question prompts were rewritten to match
+  the English intent (e.g. "1時間、自由に遊べる。いい時間だったと思えるのはどんなとき？").
+  The other 11 locales use the same keys and were scanned for equivalent issues
+  (all natural).
+- **Constraints kept.** No sign-out, no Terms acceptance, no Pause/Delete, no
+  Play or Supabase changes; the owner's Redmi was untouched (all runs on the
+  isolated AVD).

@@ -1,11 +1,16 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ComponentType} from 'react';
-import {AccessibilityInfo,AppState,BackHandler,Image,Linking,ScrollView,StyleSheet,Text,View,useWindowDimensions,type ScrollViewInstance} from 'react-native';
+import {AccessibilityInfo,AppState,BackHandler,I18nManager,Image,Linking,ScrollView,StyleSheet,Text,View,useWindowDimensions,type ScrollViewInstance} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
+import {reloadAppAsync} from 'expo';
 import {answerPreview,describeDiscoveryResponse,type DiscoveryResponse,type PreviewAnswers} from './src/preview';
 import {buildOnboardingPlan,ONBOARDING_KEY,parseOnboardingPlan,planQuestions,type OnboardingPlan} from './src/onboarding';
 import type {DiscoveryQuestion} from './src/core/types';
-import {layout,themes,typography,type Theme} from './src/theme';
+import {layout,typography,type Theme} from './src/theme';
+import {isDarkTheme,useAppearancePreference} from './src/appearance';
+import {deviceLocale,isRtl,LOCALE_KEY,localizeQuestion,matchDeviceLocale,parseLocale,setLocale,t,useLocale,type Locale} from './src/i18n';
+import {LanguagePicker} from './src/components/LanguagePicker';
 import {Action,Choice,ProgressIndicator,StatusBanner,TopBar} from './src/components/native-ui';
 import {GoogleButton} from './src/components/GoogleButton';
 import {EmailPasswordForm} from './src/components/EmailPasswordForm';
@@ -35,8 +40,45 @@ const allowsBoth=(question:DiscoveryQuestion)=>question.format==='choice'&&quest
 const picksFor=(question:DiscoveryQuestion,response?:DiscoveryResponse)=>response?.kind==='choice'?[response.optionId]:response?.kind==='both'?question.choices?.map(choice=>choice.id)??[]:[];
 function NativePreview(){
  const auth=useNativeAuth();
- const theme=themes.light;
+ const {appearance,setAppearance,theme}=useAppearancePreference();
+ const locale=useLocale();
+ const dark=isDarkTheme(theme);
  const styles=useMemo(()=>makeStyles(theme),[theme]);
+ const [languageChoice,setLanguageChoice]=useState<'pending'|'choosing'|'done'>('pending');
+ const choosingLanguage=languageChoice==='choosing';
+ useEffect(()=>{void SystemUI.setBackgroundColorAsync(theme.surface).catch(()=>{});},[theme]);
+ // First launch offers the language before anything else; later launches reuse the choice.
+ useEffect(()=>{let active=true;
+  void secureStorage.getItem(LOCALE_KEY).then(raw=>{
+   const saved=parseLocale(raw);
+   const chosen=saved??matchDeviceLocale(deviceLocale())??'en';
+   if(!active)return;
+   setLocale(chosen);
+   I18nManager.allowRTL(true);
+   I18nManager.forceRTL(isRtl(chosen));
+   setLanguageChoice(saved?'done':'choosing');
+  }).catch(()=>{if(active)setLanguageChoice('choosing');});
+  return()=>{active=false;};
+ },[]);
+ const applyLocale=useCallback((next:Locale)=>{
+  setLocale(next);
+  I18nManager.allowRTL(true);
+  I18nManager.forceRTL(isRtl(next));
+ },[]);
+ /** Layout direction only changes after a relaunch, so RTL switches restart once. */
+ const persistLocale=useCallback((next:Locale,onApplied:()=>void)=>{
+  void secureStorage.setItem(LOCALE_KEY,next).catch(()=>{});
+  applyLocale(next);
+  if(I18nManager.getConstants().isRTL!==isRtl(next))void reloadAppAsync().catch(onApplied);
+  else onApplied();
+ },[applyLocale]);
+ const selectLanguage=applyLocale;
+ const confirmLanguage=useCallback(()=>persistLocale(locale,()=>setLanguageChoice('done')),[locale,persistLocale]);
+ const changeLanguage=useCallback((next:Locale)=>persistLocale(next,()=>{}),[persistLocale]);
+ const localizeResponse=useCallback((kind:DiscoveryResponse['kind'])=>{
+  const key=kind==='both'?'resp.both':kind==='depends'?'resp.depends':kind==='neither'?'resp.neither':kind==='skip'?'resp.skip':null;
+  return key?t(key):'';
+ },[]);
  const [screen,setScreen]=useState<Screen>({kind:'intro'}),[answers,setAnswers]=useState<PreviewAnswers>({});
  const {height:windowHeight}=useWindowDimensions();
  const compactPreview=windowHeight<700;
@@ -58,8 +100,8 @@ function NativePreview(){
  userRef.current=auth.session?.user.id;
  const tokenRef=useRef(auth.accessToken);tokenRef.current=auth.accessToken;
  const accountId=auth.session?.user.id;
- // The six questions of this installation. They are chosen once and never change.
- const questions=useMemo<DiscoveryQuestion[]>(()=>plan?planQuestions(plan):[],[plan]);
+ // The six questions of this installation, shown in the chosen language. Labels only; ids never change.
+ const questions=useMemo<DiscoveryQuestion[]>(()=>plan?planQuestions(plan).map(question=>localizeQuestion(question,locale)):[],[plan,locale]);
  useEffect(()=>{
   const listener=AppState.addEventListener('change',state=>{
    if(state==='background'){
@@ -171,7 +213,7 @@ function NativePreview(){
   setPending(answers[target.id]);setPicks(picksFor(target,answers[target.id]));setError('');setScreen({kind:'question',index,editing});
  },[answers,questions]);
  const goBack=useCallback(()=>{
-  if(opening||previewLock.current)return true;
+  if(opening||previewLock.current||choosingLanguage)return true;
   if(auth.session)return false;
   setError('');
   if(screen.kind==='results'){setSignInOnly(false);openQuestion(questions.length-1);return true;}
@@ -182,16 +224,16 @@ function NativePreview(){
    return true;
   }
   return false;
- },[opening,screen,openQuestion,auth.session,questions]);
+ },[opening,screen,openQuestion,auth.session,questions,choosingLanguage]);
  useEffect(()=>{const listener=BackHandler.addEventListener('hardwareBackPress',goBack);return()=>listener.remove();},[goBack]);
  // Tab and row icons render empty until the icon font is loaded, so the launch waits for it.
  useEffect(()=>{let active=true;void Ionicons.loadFont().then(()=>{if(active)setIconsReady(true);}).catch(()=>{if(active)setIconsReady(true);});return()=>{active=false;};},[]);
  useEffect(()=>{
   scroll.current?.scrollTo({y:0,animated:false});
-  if(screen.kind==='question'&&question)AccessibilityInfo.announceForAccessibility(`Question ${screen.index+1} of ${questions.length}. ${question.prompt}`);
-  else if(screen.kind==='intro')AccessibilityInfo.announceForAccessibility('Welcome to Nudge. Get started to answer six quick questions.');
-  else if(screen.kind==='results')AccessibilityInfo.announceForAccessibility(signInOnly?'Sign in to your Nudge account.':'Your questions are complete. Continue with Google or email.');
- },[screen,question,questions.length,signInOnly]);
+  if(screen.kind==='question'&&question)AccessibilityInfo.announceForAccessibility(`${t('progress.label',{value:screen.index+1,total:questions.length})}. ${question.prompt}`);
+  else if(screen.kind==='intro')AccessibilityInfo.announceForAccessibility(`${t('intro.hero')} ${t('intro.start')}`);
+  else if(screen.kind==='results')AccessibilityInfo.announceForAccessibility(signInOnly?t('results.welcome'):`${t('results.ready')} ${t('results.body')}`);
+ },[screen,question,questions.length,signInOnly,locale]);
  async function commit(response:DiscoveryResponse){
   if(screen.kind!=='question'||previewLock.current)return;
   const current=questions[screen.index];if(!current)return;
@@ -209,22 +251,23 @@ function NativePreview(){
   void secureStorage.setItem(DRAFT_KEY,JSON.stringify(value)).catch(()=>setError('Could not save your preview on this device. Try again.'));
  }
  return <NativePushContext.Provider value={push}><SafeAreaView style={styles.safe} edges={['top','bottom','left','right']}>
-  <StatusBar style={opening?'light':'dark'}/>
+  <StatusBar style={opening||dark?'light':'dark'}/>
   <View style={base.appSurface} pointerEvents={opening?'none':'auto'} accessibilityElementsHidden={opening} importantForAccessibility={opening?'no-hide-descendants':'auto'}>
-  {(Gallery||(!auth.session&&auth.ready))&&<TopBar theme={theme} actions={!Gallery&&screen.kind==='question'?[{icon:'log-in-outline',label:'Sign in',onPress:()=>{setSignInOnly(true);setScreen({kind:'results'});}}]:undefined}/>}
+  {(Gallery||(!auth.session&&auth.ready&&!choosingLanguage))&&<TopBar theme={theme} actions={!Gallery&&screen.kind==='question'?[{icon:'log-in-outline',label:t('topbar.signin'),onPress:()=>{setSignInOnly(true);setScreen({kind:'results'});}}]:undefined}/>}
   {auth.error?<Text accessibilityLiveRegion="assertive" style={[styles.body,{paddingHorizontal:layout.space.lg}]}>{auth.error}</Text>:null}
-  {Gallery?<Gallery theme={theme} onClose={()=>setGallery(null)}/>:!auth.ready||!draftReady||!iconsReady?<StartSkeleton theme={theme}/>:auth.session?<AccountScreen key={auth.session.user.id} theme={theme} api={api} userId={auth.session.user.id} decisionApi={decisionApi} accountApi={accountApi} moreApi={moreApi} settingsApi={settingsApi} foundationApi={foundationApi} onReauthenticate={auth.signIn} provider={auth.provider} onReauthenticateWithPassword={auth.reauthenticateWithPassword} pushTarget={push.target} dailyTarget={deepTarget??push.dailyTarget} reminderTarget={push.reminderTarget} returnSequence={returnSequence}
+  {Gallery?<Gallery theme={theme} onClose={()=>setGallery(null)}/>:!auth.ready||!draftReady||!iconsReady||languageChoice==='pending'?<StartSkeleton theme={theme}/>:auth.session?<AccountScreen key={auth.session.user.id} theme={theme} appearance={appearance} onAppearance={setAppearance} locale={locale} onLocale={changeLanguage} api={api} userId={auth.session.user.id} decisionApi={decisionApi} accountApi={accountApi} moreApi={moreApi} settingsApi={settingsApi} foundationApi={foundationApi} onReauthenticate={auth.signIn} provider={auth.provider} onReauthenticateWithPassword={auth.reauthenticateWithPassword} pushTarget={push.target} dailyTarget={deepTarget??push.dailyTarget} reminderTarget={push.reminderTarget} returnSequence={returnSequence}
    userLabel={typeof auth.session.user.user_metadata?.full_name==='string'&&auth.session.user.user_metadata.full_name.trim()?auth.session.user.user_metadata.full_name.slice(0,120):'Your Nudge account'} userEmail={auth.session.user.email??''} previewAnswers={!draft?.claim||draft.claim.userId===auth.session.user.id?answers:{}}
-   previewQuestions={questions} onPreparePreviewClaim={preparePreviewClaim} onPreviewSaved={clearDraft} onSignOut={signOut}/>:<ScreenTransition identity={screen.kind==='question'?`preview-${screen.index}`:screen.kind==='intro'?'preview-intro':'preview-results'}><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={base.scroll} contentInsetAdjustmentBehavior="automatic">
+   previewQuestions={questions} onPreparePreviewClaim={preparePreviewClaim} onPreviewSaved={clearDraft} onSignOut={signOut}/>:<ScreenTransition identity={choosingLanguage?'preview-language':screen.kind==='question'?`preview-${screen.index}`:screen.kind==='intro'?'preview-intro':'preview-results'}><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={base.scroll} contentInsetAdjustmentBehavior="automatic">
    <View style={[base.content,compactPreview&&screen.kind==='question'&&base.contentCompact]}>
-    {screen.kind==='intro'&&<>
+    {choosingLanguage&&<LanguagePicker theme={theme} value={locale} onSelect={selectLanguage} onContinue={confirmLanguage}/>}
+    {!choosingLanguage&&screen.kind==='intro'&&<>
      <Stagger index={0}><View style={base.introStage}><Image source={require('./assets/mark.png')} style={base.introMark} accessible={false}/></View></Stagger>
-     <Stagger index={1}><Text accessibilityRole="header" style={styles.hero}>Know yourself, one small choice at a time.</Text></Stagger>
-     <Stagger index={2}><Text style={styles.intro}>Six quick questions, no right answers — just what sounds like you. Nudge uses them to make everyday choices easier.</Text></Stagger>
-     <Stagger index={3}><Action label="Get started" hint="Begin the six questions." theme={theme} primary onPress={()=>{setError('');setScreen({kind:'question',index:0,editing:false});}}/></Stagger>
-     <Stagger index={4}><Action variant="quiet" label="I already have an account" hint="Sign in to your existing Nudge account." theme={theme} onPress={()=>{setSignInOnly(true);setScreen({kind:'results'});}}/></Stagger>
+     <Stagger index={1}><Text accessibilityRole="header" style={styles.hero}>{t('intro.hero')}</Text></Stagger>
+     <Stagger index={2}><Text style={styles.intro}>{t('intro.body')}</Text></Stagger>
+     <Stagger index={3}><Action label={t('intro.start')} hint={t('intro.startHint')} theme={theme} primary onPress={()=>{setError('');setScreen({kind:'question',index:0,editing:false});}}/></Stagger>
+     <Stagger index={4}><Action variant="quiet" label={t('intro.signin')} hint={t('intro.signinHint')} theme={theme} onPress={()=>{setSignInOnly(true);setScreen({kind:'results'});}}/></Stagger>
     </>}
-    {screen.kind==='question'&&question&&<>
+    {!choosingLanguage&&screen.kind==='question'&&question&&<>
      <ProgressIndicator value={screen.index+1} total={questions.length} theme={theme}/>
      <Text accessibilityRole="header" style={[styles.question,compactPreview&&styles.questionCompact]}>{question.prompt}</Text>
      <View style={[base.answerList,compactPreview&&base.answerListCompact]}>
@@ -232,30 +275,30 @@ function NativePreview(){
        const multi=allowsBoth(question),chosen=multi?picks.includes(choice.id):pending?.kind==='choice'&&pending.optionId===choice.id;
        return <Stagger key={choice.id} index={index}><Choice label={choice.label} theme={theme} multi={multi}
         style={compactPreview?base.choiceCompact:undefined}
-        hint={multi?'Select every answer that fits.':'Saves this answer and opens the next question.'} selected={chosen} onPress={()=>{
+        hint={multi?t('hint.multi'):t('hint.answer')} selected={chosen} onPress={()=>{
          if(multi)setPicks(current=>current.includes(choice.id)?current.filter(id=>id!==choice.id):[...current,choice.id]);
          else{const response={kind:'choice' as const,optionId:choice.id};setPending(response);void commit(response);}
         }}/></Stagger>;
       })}
      </View>
-     {allowsBoth(question)&&<Action theme={theme} primary label="Continue" hint="Save these choices and open the next question." disabled={!picks.length}
+     {allowsBoth(question)&&<Action theme={theme} primary label={t('act.continue')} hint={t('hint.multiContinue')} disabled={!picks.length}
       onPress={()=>void commit(picks.length===(question.choices?.length??0)?{kind:'both'}:{kind:'choice',optionId:picks[0]})}/>}
      <View style={base.neutralRow}>{question.allowedResponses.filter(kind=>kind!=='skip'&&!(allowsBoth(question)&&kind==='both')).map(kind=><View key={kind} style={base.neutralChoice}><Action
-      label={describeDiscoveryResponse(question,{kind})} theme={theme} hint="Saves this answer and opens the next question." selected={pending?.kind===kind||undefined} onPress={()=>{setPending({kind});void commit({kind});}}/></View>)}</View>
+      label={localizeResponse(kind)||describeDiscoveryResponse(question,{kind})} theme={theme} hint={t('hint.answer')} selected={pending?.kind===kind||undefined} onPress={()=>{setPending({kind});void commit({kind});}}/></View>)}</View>
      {error?<StatusBanner theme={theme} tone="danger">{error}</StatusBanner>:null}
     </>}
-    {screen.kind==='results'&&<>
-     <Text accessibilityRole="header" style={styles.hero}>{signInOnly?'Welcome back':'You’re ready to Nudge.'}</Text>
-     {!signInOnly&&<Text style={styles.intro}>Save your answers and start exploring.</Text>}
+    {!choosingLanguage&&screen.kind==='results'&&<>
+     <Text accessibilityRole="header" style={styles.hero}>{signInOnly?t('results.welcome'):t('results.ready')}</Text>
+     {!signInOnly&&<Text style={styles.intro}>{t('results.body')}</Text>}
      {error?<StatusBanner theme={theme} tone="danger">{error}</StatusBanner>:null}
-     <GoogleButton busy={auth.busy} disabled={auth.busy} hint={signInOnly?'Sign in with Google to continue.':'Sign in with Google to keep these answers and continue.'} onPress={()=>{if(signInOnly)void auth.signIn();else void beginSignIn();}}/>
+     <GoogleButton label={t('results.google')} busy={auth.busy} disabled={auth.busy} hint={signInOnly?t('results.googleHintSignin'):t('results.googleHint')} onPress={()=>{if(signInOnly)void auth.signIn();else void beginSignIn();}}/>
      <EmailPasswordForm theme={theme} busy={auth.busy} signInOnly={signInOnly} onSignIn={signInOnly?async(email,password)=>{await auth.signInWithPassword(email,password);}:beginEmailSignIn} onSignUp={beginEmailSignUp}/>
     </>}
    </View>
   </ScrollView></ScreenTransition>}
-  {!Gallery&&!auth.session&&auth.ready&&draftReady&&screen.kind==='question'&&question&&<View style={[base.previewFooter,{borderColor:theme.line,backgroundColor:theme.surface}]}><View style={base.footerContent}>
-   <View style={base.continueChoice}><Action theme={theme} label="Back" hint={screen.editing?'Return to your reflections.':'Return to the previous question and change your answer.'} disabled={screen.index===0&&!screen.editing} onPress={goBack}/></View>
-   {question.allowedResponses.includes('skip')&&<View style={base.neutralChoice}><Action label="Skip" hint="Skip this question without adding a preference." theme={theme} onPress={()=>void commit({kind:'skip'})}/></View>}
+  {!Gallery&&!auth.session&&auth.ready&&draftReady&&!choosingLanguage&&screen.kind==='question'&&question&&<View style={[base.previewFooter,{borderColor:theme.line,backgroundColor:theme.surface}]}><View style={base.footerContent}>
+   <View style={base.continueChoice}><Action theme={theme} label={t('act.back')} hint={screen.editing?t('hint.backResults'):t('hint.back')} disabled={screen.index===0&&!screen.editing} onPress={goBack}/></View>
+   {question.allowedResponses.includes('skip')&&<View style={base.neutralChoice}><Action label={t('act.skip')} hint={t('hint.skip')} theme={theme} onPress={()=>void commit({kind:'skip'})}/></View>}
   </View></View>}
   </View>
   {opening&&<OpeningMotion key={returnSequence} theme={theme} onComplete={closeOpening}/>}

@@ -1,5 +1,4 @@
-import {useCallback,useEffect,useRef,useState} from 'react';
-import {Animated,AppState,BackHandler,Easing,Linking,ScrollView,StyleSheet,Text,View,useWindowDimensions,type ScrollViewInstance} from 'react-native';
+import {useCallback,useEffect,useRef,useState} from 'react';import {Animated,AppState,BackHandler,Easing,Linking,ScrollView,StyleSheet,Text,View,useWindowDimensions,type ScrollViewInstance} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {randomUUID} from 'expo-crypto';
 import {DiscoveryApi,DiscoveryApiError,DISCOVERY_DOMAINS,DISCOVERY_MOODS,discoveryDomainLabel,type DiscoveryDomain,type DiscoveryMood,type DiscoveryProfile,type DiscoveryResponse,type NextQuestionInput,type NextQuestionResult,type SavedDiscoveryAnswer} from './discovery-api';
@@ -36,6 +35,9 @@ import {FoundationTools} from './FoundationTools';
 import {ErrorPage} from './components/StatePages';
 import {PrivacyPolicy} from './components/PrivacyPolicy';
 import {DeleteAccount} from './components/DeleteAccount';
+import {t,useLocale,type Locale} from './i18n';
+import type {Appearance} from './i18n';
+import {answerDays,streakLength,weekPulse} from './today-summary';
 
 export interface AccountScreenProps {
  theme:Theme;api:DiscoveryApi;userLabel:string;userEmail:string;previewAnswers:PreviewAnswers;previewQuestions:readonly DiscoveryQuestion[];
@@ -47,6 +49,8 @@ export interface AccountScreenProps {
  dailyTarget?:{question:DailyNotificationQuestion;key:string}|null;
  reminderTarget?:{key:string}|null;
  returnSequence:number;
+ appearance:Appearance;onAppearance:(appearance:Appearance)=>void;
+ locale:Locale;onLocale:(locale:Locale)=>void;
 }
 type Job={run:()=>Promise<unknown>;done:()=>void|Promise<void>;label:string;refreshProfile?:boolean};
 const site='https://projectnudge.vercel.app';
@@ -58,7 +62,8 @@ function countTodayAnswers(answers:readonly SavedDiscoveryAnswer[]){
 }
 
 /** The parent keys this component by verified account ID; account data never survives a switch. */
-export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,settingsApi,foundationApi,onReauthenticate,provider,onReauthenticateWithPassword,userLabel,userEmail,previewAnswers,previewQuestions,onPreparePreviewClaim,onPreviewSaved,onSignOut,pushTarget,dailyTarget,reminderTarget,returnSequence}:AccountScreenProps){
+export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,settingsApi,foundationApi,onReauthenticate,provider,onReauthenticateWithPassword,userLabel,userEmail,previewAnswers,previewQuestions,onPreparePreviewClaim,onPreviewSaved,onSignOut,pushTarget,dailyTarget,reminderTarget,returnSequence,appearance,onAppearance,locale,onLocale}:AccountScreenProps){
+ useLocale();
  const {play}=useFeedback();
  const push=useNativePushControls();
  const [tab,setTab]=useState<NativePage>('today');
@@ -205,6 +210,10 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
  const hasAnswers=!!profile?.available&&profile.answers.some(answer=>answer.response.kind!=='skip');
  const youHint=youHintSeen===false&&hasAnswers;
  const answeredToday=profile?.available?countTodayAnswers(profile.answers):0;
+ const answeredDays=profile?.available?answerDays(profile.answers):new Set<string>();
+ const streak=streakLength(answeredDays);
+ const pulse=weekPulse(answeredDays);
+ const pulseDays=pulse.filter(Boolean).length;
  useEffect(()=>{if(tab!=='you'||!youHint||youHintSeen!==false)return;setYouHintSeen(true);void secureStorage.setItem('nudge.youhint.v1.'+userId,'seen').catch(()=>{});},[tab,youHint,youHintSeen,userId]);
  /** A new or updated agreement is offered right after the account loads, never inside a hidden menu. */
  useEffect(()=>{
@@ -269,7 +278,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
  }
   const subScreen=tab==='recent'||tab==='about'||tab==='tools'||tab==='account'||tab==='privacy'||tab==='exit';
  const initials=(userLabel.trim().split(/\s+/).filter(Boolean).map(part=>part[0]).slice(0,2).join('')||'N').toUpperCase();
- const barTitle=tab==='today'?'Today':tab==='you'?'You':tab==='recent'?'Your answers':tab==='about'?'Your reflections':tab==='tools'?(toolPage==='foundation'?'Earlier preferences':'Tools & data'):tab==='account'?(toolsHeader?.title??'Account & settings'):tab==='privacy'?'Privacy policy':'Pause or delete';
+ const barTitle=tab==='today'?t('tab.today'):tab==='you'?t('tab.you'):tab==='recent'?t('nav.answers'):tab==='about'?t('nav.reflections'):tab==='tools'?(toolPage==='foundation'?t('nav.foundation'):t('you.tools')):tab==='account'?(toolsHeader?.title??t('you.settings')):tab==='privacy'?t('nav.privacy'):t('nav.exit');
  const barBack=tab==='today'||tab==='you'?undefined:tab==='tools'?(toolPage==='foundation'?()=>setToolPage('home'):()=>setTab('you')):tab==='account'?(toolsHeader?.back??(()=>setTab('you'))):()=>setTab('you');
  const barActions:readonly TopBarAction[]|undefined=tab==='today'?[{icon:'happy-outline',label:mood?`Mood and topic, ${DISCOVERY_MOODS.find(item=>item.id===mood)!.label} chosen`:'Mood and topic',active:!!mood,disabled,onPress:()=>setShowTopics(true)}]:undefined;
  const tabDots={today:!!(profile?.available&&next?.question&&!next.answered&&!dailyDone),you:checksDue>0||youHint};
@@ -467,7 +476,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
  return <View style={styles.shell}><View style={styles.region}><ScreenTransition identity={subScreen?`${tab}/${toolsHeader?.title??''}`:tab} mode={subScreen?'push':'fade'}>
   {tab==='decide'?<DecisionScreen key={decisionTarget.key} theme={theme} api={decisionApi} settingsApi={settingsApi} userId={userId} sessionMood={mood} onMoodChange={chooseMood} initialMode={decisionTarget.mode} initialDecisionId={decisionTarget.id} onExit={()=>setTab('today')}/>:tab==='tools'?<View style={styles.page}><TopBar theme={theme} title={barTitle} onBack={barBack}/>{toolPage==='foundation'?<FoundationTools theme={theme} api={foundationApi} onBack={()=>setToolPage('home')} onSaved={()=>void refresh().catch(report)}/>:<MoreTools theme={theme} api={moreApi} userId={userId} onOpenDecision={id=>openDecision('journal',id)} onFoundation={()=>setToolPage('foundation')} onExit={()=>setTab('you')}/>}</View>:<View style={styles.page}><TopBar theme={theme} title={barTitle} onBack={barBack} actions={barActions}/><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[styles.scroll,tab==='today'&&styles.scrollFill]}>
    <View style={[styles.content,tab==='today'&&styles.contentFill]}>
-    {!online&&<View style={styles.offlineRow}><View style={styles.offlineText}><StatusBanner theme={theme} tone="warning">Offline. Changes wait for a connection.</StatusBanner></View><Action label="Retry" variant="quiet" theme={theme} onPress={()=>void reload()}/></View>}
+    {!online&&<View style={styles.offlineRow}><View style={styles.offlineText}><StatusBanner theme={theme} tone="warning">{t('status.offline')}</StatusBanner></View><Action label={t('act.retry')} variant="quiet" theme={theme} onPress={()=>void reload()}/></View>}
     {!!notice&&<Card theme={theme}><StatusBanner theme={theme}>{notice}</StatusBanner>{refreshRequired&&<Action label="Refresh saved answers" theme={theme} disabled={busy||loading} onPress={()=>void reload()}/>}</Card>}
     {!!error&&!fatal&&<Card theme={theme}><StatusBanner theme={theme} tone="danger">{error}</StatusBanner>
      {!!retryJob&&!needsAuth&&!needsTerms&&!conflict&&<Action label="Retry the same change" theme={theme} primary disabled={busy||loading} onPress={()=>void perform(retryJob)}/>}
@@ -486,38 +495,57 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
      {confirmDiscard&&<View style={ui.stack}><Copy theme={theme}>Clear these unsaved answers from this device? Your account stays as it is.</Copy><Action label="Clear them" theme={theme} disabled={disabled} onPress={()=>void discardPreview()}/><Action label="Keep them" theme={theme} disabled={disabled} onPress={()=>setConfirmDiscard(false)}/></View>}
     </Card>}
     {tab==='today'&&profile?.available&&!previewNeedsSave&&<View style={styles.todayBody}>
-     {answeredToday>=dailyGoal?<Card theme={theme} variant="task" style={styles.todayCard}>
-      <TagChip theme={theme} icon="sparkles-outline" label="All done"/>
-      <Copy theme={theme} kind="hero">Done for today</Copy>
-      <Copy theme={theme} kind="muted">{dailyGoal} answers. That is plenty for one day.</Copy>
-      <View accessible accessibilityRole="progressbar" accessibilityValue={{min:0,max:dailyGoal,now:answeredToday,text:`${answeredToday} of ${dailyGoal} today`}} style={[styles.goalTrack,{backgroundColor:theme.line}]}>
+     {answeredToday>=dailyGoal?<Card theme={theme} variant="task" style={[styles.todayCard,{gap:compactToday?8:layout.space.sm}]}>
+      <View style={styles.doneHead}>
+       <View style={[styles.doneBadge,{backgroundColor:theme.successSurface}]}><Ionicons name="checkmark" size={22} color={theme.success}/></View>
+       <View style={styles.doneText}>
+        <Copy theme={theme} kind="hero">{t('today.done')}</Copy>
+        <Copy theme={theme} kind="muted">{t('today.doneBody',{count:answeredToday})}</Copy>
+       </View>
+      </View>
+      <View style={[styles.streakPanel,{backgroundColor:theme.highlightSurface}]}>
+       <View style={styles.streakHead}>
+        <Ionicons name="flame-outline" size={18} color={theme.accent}/>
+        <Text style={[typography.cardTitle,{color:theme.text,flex:1}]}>{streak>1?t('today.streak',{count:streak}):streak===1?t('today.streakFirst'):t('today.streakStart')}</Text>
+        <Text style={[typography.caption,{color:theme.muted}]}>{pulseDays}/7</Text>
+       </View>
+       <View accessible accessibilityLabel={`${t('today.week')}: ${pulseDays}/7`} style={styles.weekRow}>
+        {pulse.map((active,index)=><View key={index} style={[styles.weekBar,{backgroundColor:active?theme.accent:theme.line}]}/>)}
+       </View>
+      </View>
+      <View accessible accessibilityRole="progressbar" accessibilityValue={{min:0,max:dailyGoal,now:answeredToday,text:t('today.ofToday',{value:answeredToday,goal:dailyGoal})}} style={[styles.goalTrack,{backgroundColor:theme.line}]}>
        <View accessible={false} style={[styles.goalFill,{backgroundColor:theme.accent,width:`${Math.min(100,answeredToday/dailyGoal*100)}%`}]}/>
       </View>
-      <Action label="Review answers" theme={theme} onPress={()=>setTab('recent')}/>
+      <Copy theme={theme} kind="caption">{t('today.ofToday',{value:answeredToday,goal:dailyGoal})}</Copy>
+      <Action label={t('today.oneMore')} theme={theme} primary disabled={disabled} onPress={()=>ask(false,false,true)}/>
+      <View style={ui.row}>
+       <View style={styles.doneHalf}><Action label={t('today.review')} theme={theme} variant="quiet" onPress={()=>setTab('recent')}/></View>
+       <View style={styles.doneHalf}><Action label={t('today.decide')} theme={theme} variant="quiet" onPress={()=>openDecision('compare')}/></View>
+      </View>
      </Card>:next?.question?<Animated.View style={[styles.todayStage,{opacity:stageOpacity,transform:[{translateX:stageX},{translateY:stageY}]}]}>
       {next.answered?<Card theme={theme} variant="task" style={styles.todayCard}>
        <TagChip theme={theme} icon={domainIcons[next.question.domain]} label={discoveryDomainLabel(next.question.domain)}/>
        <Copy theme={theme} kind="title">{next.question.prompt}</Copy>
-       <View style={ui.row}><StatusPill tone="done" theme={theme}>Answered</StatusPill><Copy theme={theme} kind="caption">{answeredToday} of {dailyGoal} today</Copy></View>
-       <View accessible accessibilityRole="progressbar" accessibilityValue={{min:0,max:dailyGoal,now:answeredToday,text:`${answeredToday} of ${dailyGoal} today`}} style={[styles.goalTrack,{backgroundColor:theme.line}]}>
+       <View style={ui.row}><StatusPill tone="done" theme={theme}>{t('today.answered')}</StatusPill><Copy theme={theme} kind="caption">{t('today.ofToday',{value:answeredToday,goal:dailyGoal})}</Copy></View>
+       <View accessible accessibilityRole="progressbar" accessibilityValue={{min:0,max:dailyGoal,now:answeredToday,text:t('today.ofToday',{value:answeredToday,goal:dailyGoal})}} style={[styles.goalTrack,{backgroundColor:theme.line}]}>
         <View accessible={false} style={[styles.goalFill,{backgroundColor:theme.accent,width:`${Math.min(100,answeredToday/dailyGoal*100)}%`}]}/>
        </View>
-       <Action label="One more question" theme={theme} primary disabled={disabled} onPress={()=>ask(false,false,true)}/>
-       <Action label="Review answers" theme={theme} variant="quiet" onPress={()=>setTab('recent')}/>
+       <Action label={t('today.oneMore')} theme={theme} primary disabled={disabled} onPress={()=>ask(false,false,true)}/>
+       <Action label={t('today.review')} theme={theme} variant="quiet" onPress={()=>setTab('recent')}/>
       </Card>:<Card theme={theme} variant="task" style={[styles.todayCard,{padding:compactToday?12:layout.space.md,gap:compactToday?6:10}]}>
        <TagChip theme={theme} icon={domainIcons[next.question.domain]} label={discoveryDomainLabel(next.question.domain)}/>
        <QuestionInput layout="fill" compact={compactToday} question={next.question} value={value} onChange={response=>{setValue(response);setQuestionError('');}} theme={theme} disabled={disabled} includeSkip={false}/>
        {!!questionError&&<Copy theme={theme} live>{questionError}</Copy>}
       </Card>}
      </Animated.View>:next&&!next.question&&(answeredToday>=dailyGoal||next.reason!=='pause'||autoContinues.current>=3)?<Card theme={theme} variant="task" style={styles.todayCard}>
-      <TagChip theme={theme} icon="checkmark-circle-outline" label="Today"/>
-      <Copy theme={theme} kind="hero">{next.reason==='pause'?'Paused for now':'All caught up'}</Copy>
-      <Copy theme={theme} kind="muted">{next.reason==='pause'?'Your answers are saved.':'No new questions right now.'}</Copy>
-      {next.reason==='pause'&&<Action label="One more question" theme={theme} disabled={disabled} onPress={()=>ask(false,false,true)}/>}
-      {next.reason!=='pause'&&<Action label="Choose a topic" theme={theme} disabled={disabled} onPress={()=>setShowTopics(true)}/>}
+      <TagChip theme={theme} icon="checkmark-circle-outline" label={t('today.today')}/>
+      <Copy theme={theme} kind="hero">{next.reason==='pause'?t('today.paused'):t('today.caughtUp')}</Copy>
+      <Copy theme={theme} kind="muted">{next.reason==='pause'?t('today.pausedBody'):t('today.caughtUpBody')}</Copy>
+      {next.reason==='pause'&&<Action label={t('today.oneMore')} theme={theme} disabled={disabled} onPress={()=>ask(false,false,true)}/>}
+      {next.reason!=='pause'&&<Action label={t('today.chooseTopic')} theme={theme} disabled={disabled} onPress={()=>setShowTopics(true)}/>}
      </Card>:!next&&!loading?<Card theme={theme} variant="task" style={styles.todayCard}>
-      <Copy theme={theme} kind="hero">Today’s question</Copy>
-      <Action label="Open question" theme={theme} primary disabled={disabled} onPress={()=>ask(true)}/>
+      <Copy theme={theme} kind="hero">{t('today.questionTitle')}</Copy>
+      <Action label={t('today.open')} theme={theme} primary disabled={disabled} onPress={()=>ask(true)}/>
      </Card>:null}
     </View>}
     {tab==='recent'&&profile?.available&&<RecentAnswers profile={profile} theme={theme} disabled={disabled} onEdit={edit} onDelete={remove} onToday={()=>setTab('today')}/>}
@@ -526,7 +554,7 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
      onSettings={settings=>disabled?Promise.resolve(false):perform({run:()=>api.settings({...settings,expectedGeneration:profile.generation}),done:()=>{setNext(null);initialQuestion.current=false;},label:'Question preferences saved.'})}
      onToday={()=>setTab('today')} onExit={()=>setTab('you')}/>}
     {tab==='account'&&<View style={ui.stack}>
-     <AccountTools theme={theme} api={accountApi} onHeader={onToolsHeader} onSignOut={onSignOut} onReauthenticate={onReauthenticate} provider={provider} onReauthenticateWithPassword={onReauthenticateWithPassword} onDataChanged={privacyChanged} onTermsAccepted={reload} onDecision={id=>openDecision('journal',id)} onExit={()=>setTab('you')} onPrivacyPage={()=>setTab('privacy')} onExitPage={()=>setTab('exit')} checksDue={checksDue} onChecksChanged={setChecksDue}/>
+     <AccountTools theme={theme} api={accountApi} onHeader={onToolsHeader} onSignOut={onSignOut} onReauthenticate={onReauthenticate} provider={provider} onReauthenticateWithPassword={onReauthenticateWithPassword} onDataChanged={privacyChanged} onTermsAccepted={reload} onDecision={id=>openDecision('journal',id)} onExit={()=>setTab('you')} onPrivacyPage={()=>setTab('privacy')} onExitPage={()=>setTab('exit')} checksDue={checksDue} onChecksChanged={setChecksDue} appearance={appearance} onAppearance={onAppearance} locale={locale} onLocale={onLocale}/>
     </View>}
     {tab==='privacy'&&<PrivacyPolicy theme={theme}/>}
     {tab==='exit'&&<DeleteAccount theme={theme} busy={busy} onRecordReasons={async(reasons,kind)=>{await accountApi.recordExitReasons(reasons,kind);}} onPause={()=>signOut()} onDelete={()=>deleteWithReauth()}/>}
@@ -538,22 +566,22 @@ export function AccountScreen({theme,api,userId,decisionApi,accountApi,moreApi,s
        {!!userEmail&&<Copy theme={theme} kind="caption">{userEmail}</Copy>}
       </View>
      </View>
-     <Copy theme={theme} kind="caption">Your history</Copy>
-     <ListRow divider icon="sparkles-outline" label="Your reflections" description="Notices & preferences" theme={theme} onPress={()=>setTab('about')}/>
-     <ListRow icon="reader-outline" label="Your answers" description="Review saved answers" theme={theme} onPress={()=>setTab('recent')}/>
-     <Copy theme={theme} kind="caption">Your data</Copy>
-     <ListRow icon="grid-outline" label="Tools & data" description="Memories & data" theme={theme} onPress={()=>setTab('tools')}/>
-     <Copy theme={theme} kind="caption">Account</Copy>
-     <ListRow divider icon="settings-outline" label="Account & settings" description="Profile & privacy" status={checksDue>0?{tone:'due',text:`${checksDue} due`}:undefined} theme={theme} onPress={()=>setTab('account')}/>
-     <ListRow divider icon="document-text-outline" label="Privacy policy" description="What we collect" theme={theme} onPress={()=>setTab('privacy')}/>
-     <ListRow icon="exit-outline" label="Pause or delete" description="Leave Nudge" theme={theme} onPress={()=>setTab('exit')}/>
+     <Copy theme={theme} kind="caption">{t('you.history')}</Copy>
+     <ListRow divider icon="sparkles-outline" label={t('you.reflections')} description={t('you.reflectionsDesc')} theme={theme} onPress={()=>setTab('about')}/>
+     <ListRow icon="reader-outline" label={t('you.answers')} description={t('you.answersDesc')} theme={theme} onPress={()=>setTab('recent')}/>
+     <Copy theme={theme} kind="caption">{t('you.data')}</Copy>
+     <ListRow icon="grid-outline" label={t('you.tools')} description={t('you.toolsDesc')} theme={theme} onPress={()=>setTab('tools')}/>
+     <Copy theme={theme} kind="caption">{t('you.account')}</Copy>
+     <ListRow divider icon="settings-outline" label={t('you.settings')} description={t('you.settingsDesc')} status={checksDue>0?{tone:'due',text:t('account.due',{count:checksDue})}:undefined} theme={theme} onPress={()=>setTab('account')}/>
+     <ListRow divider icon="document-text-outline" label={t('you.privacy')} description={t('you.privacyDesc')} theme={theme} onPress={()=>setTab('privacy')}/>
+     <ListRow icon="exit-outline" label={t('you.exit')} description={t('you.exitDesc')} theme={theme} onPress={()=>setTab('exit')}/>
     </View>}
     </FadeIn>}
    </View>
   </ScrollView></View>}
   {tab==='today'&&!previewNeedsSave&&next?.question&&!next.answered&&<View style={[styles.answerFooter,{backgroundColor:theme.surface,borderColor:theme.line}]}><View style={styles.answerFooterContent}>
-   {next.question.allowedResponses.includes('skip')&&<View style={{flex:1}}><Action label="Skip" variant="quiet" hint="Skip without adding a preference." theme={theme} disabled={disabled} onPress={()=>saveAnswer({kind:'skip'},'up')}/></View>}
-   <View style={{flex:2}}><Action label={savedFlash?'Saved':'Save'} theme={theme} primary selected={savedFlash} busy={busy} disabled={disabled||!value} onPress={()=>saveAnswer()}/></View>
+   {next.question.allowedResponses.includes('skip')&&<View style={{flex:1}}><Action label={t('act.skip')} variant="quiet" hint={t('hint.skip')} theme={theme} disabled={disabled} onPress={()=>saveAnswer({kind:'skip'},'up')}/></View>}
+   <View style={{flex:2}}><Action label={t('act.save')} theme={theme} primary selected={savedFlash} busy={busy} disabled={disabled||!value} onPress={()=>saveAnswer()}/></View>
   </View></View>}
   {tab==='today'&&snack&&<Snackbar text={snack} theme={theme} onDone={()=>setSnack(null)} style={{bottom:next?.question&&!next.answered?76:layout.space.md}}/>}
   </ScreenTransition>
@@ -592,6 +620,14 @@ const styles=StyleSheet.create({
  todayBody:{flex:1,minHeight:0,gap:layout.space.sm},
  todayStage:{flex:1,minHeight:0},
  todayCard:{flex:1,minHeight:0},
+ doneHead:{flexDirection:'row',alignItems:'center',gap:layout.space.sm},
+ doneBadge:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},
+ doneText:{flex:1,gap:2},
+ streakPanel:{borderRadius:layout.radius.control,padding:layout.space.sm,gap:layout.space.sm},
+ streakHead:{flexDirection:'row',alignItems:'center',gap:layout.space.xs},
+ weekRow:{flexDirection:'row',gap:6,height:18,alignItems:'stretch'},
+ weekBar:{flex:1,borderRadius:4},
+ doneHalf:{flex:1},
  goalTrack:{height:6,borderRadius:3,overflow:'hidden'},
  goalFill:{height:6,borderRadius:3},
  answerFooter:{borderTopWidth:1,paddingHorizontal:layout.gutter,paddingVertical:layout.space.sm},

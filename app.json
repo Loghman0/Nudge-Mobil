@@ -2,13 +2,13 @@
   "expo": {
     "name": "Nudge",
     "slug": "nudge-mobile",
-    "version": "0.9.9",
+    "version": "0.10.0",
     "scheme": [
       "com.projectnudge.app",
       "nudge"
     ],
     "orientation": "default",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/splash.png",
@@ -51,7 +51,7 @@
     ],
     "android": {
       "package": "com.projectnudge.app",
-      "versionCode": 19,
+      "versionCode": 20,
       "permissions": [
         "android.permission.POST_NOTIFICATIONS"
       ],

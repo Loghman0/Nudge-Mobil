@@ -5,6 +5,7 @@ import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {elevation,easeStandard,layout,motion,typography,type Theme} from '../theme';
 import {useReducedMotion} from './motion';
 import {useFeedback} from '../feedback';
+import {t,useLocale} from '../i18n';
 
 type ActionProps={label:string;onPress:()=>void;theme:Theme;primary?:boolean;variant?:'secondary'|'quiet'|'danger';disabled?:boolean;busy?:boolean;selected?:boolean;check?:boolean;hint?:string;role?:'button'|'tab';icon?:keyof typeof Ionicons.glyphMap;style?:StyleProp<ViewStyle>};
 export function CheckMark({color}:{color:string}){
@@ -173,8 +174,9 @@ export function StatusBanner({children,theme,tone='info'}:{children:ReactNode;th
  return <View accessibilityLiveRegion={tone==='danger'?'assertive':'polite'} style={[ui.status,{backgroundColor}]}><Text style={[typography.body,{color}]}>{children}</Text></View>;
 }
 export function ProgressIndicator({value,total,theme}:{value:number;total:number;theme:Theme}){
- return <View accessible accessibilityRole="progressbar" accessibilityLabel="Question progress" accessibilityValue={{min:0,max:total,now:value,text:`Question ${value} of ${total}`}} style={ui.smallStack}>
-  <Text style={[typography.caption,{color:theme.muted}]}>{value} of {total}</Text><View accessible={false} style={ui.progressTrack}>{Array.from({length:total},(_,index)=><View key={index} style={[ui.progressSegment,{backgroundColor:index<value?theme.accent:theme.line}]}/>)}</View>
+ useLocale();
+ return <View accessible accessibilityRole="progressbar" accessibilityLabel={t('progress.label',{value,total})} accessibilityValue={{min:0,max:total,now:value,text:t('progress.label',{value,total})}} style={ui.smallStack}>
+  <Text style={[typography.caption,{color:theme.muted}]}>{t('progress.of',{value,total})}</Text><View accessible={false} style={ui.progressTrack}>{Array.from({length:total},(_,index)=><View key={index} style={[ui.progressSegment,{backgroundColor:index<value?theme.accent:theme.line}]}/>)}</View>
  </View>;
 }
 export function ActionMenu({visible,title,theme,onClose,onShown,children,footer,dismissible=true}:{visible:boolean;title:string;theme:Theme;onClose:()=>void;onShown?:()=>void;children:ReactNode;footer?:ReactNode;dismissible?:boolean}){

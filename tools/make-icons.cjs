@@ -7,7 +7,9 @@ const root=path.join(__dirname,'..');
 const asset=name=>path.join(root,'assets',name);
 const docs=name=>path.join(root,'docs',name);
 const BLUE=0x355db9ff,MIST=0xf6f7f9ff;
-const CANVAS=1024,SAFE=626,SHIFT=20;   // 66dp of the 108dp adaptive canvas, nudged down for the top-heavy dot
+const CANVAS=1024,SAFE=480,SHIFT=0;   // centred inside the 66dp safe zone, never touching the mask
+const DENSITIES={mdpi:48,hdpi:72,xhdpi:96,xxhdpi:144,xxxhdpi:192};
+const FOREGROUNDS={mdpi:108,hdpi:162,xhdpi:216,xxhdpi:324,xxxhdpi:432};
 const isBlue=(r,g,b)=>b>r+40&&b>g+40;
 
 function alphaBox(img){
@@ -89,6 +91,33 @@ async function preview(launcher,glyph){
  return lines;
 }
 
+/** Legacy launchers ignore the adaptive layers, so their bitmaps are written too. */
+async function writeLauncher(glyph){
+ const fs=require('node:fs');
+ for(const [density,size] of Object.entries(DENSITIES)){
+  const dir=path.join(root,'android/app/src/main/res',`mipmap-${density}`);
+  fs.mkdirSync(dir,{recursive:true});
+  for(const ext of ['webp','png'])fs.rmSync(path.join(dir,`ic_launcher.${ext}`),{force:true});
+  for(const ext of ['webp','png'])fs.rmSync(path.join(dir,`ic_launcher_round.${ext}`),{force:true});
+  const square=new Jimp(size,size,BLUE);
+  centre(square,fit(glyph,Math.round(size*0.62)));
+  await square.writeAsync(path.join(dir,'ic_launcher.png'));
+  const round=new Jimp(size,size,BLUE);
+  const radius=size/2,edge=0.5;
+  round.scan(0,0,size,size,function(x,y,idx){
+   const dx=x-radius+0.5,dy=y-radius+0.5,inside=Math.sqrt(dx*dx+dy*dy)<=radius-edge;
+   if(!inside){const d=this.bitmap.data;d[idx+3]=0;}
+  });
+  centre(round,fit(glyph,Math.round(size*0.56)));
+  await round.writeAsync(path.join(dir,'ic_launcher_round.png'));
+ }
+ for(const [density,size] of Object.entries(FOREGROUNDS)){
+  const path2=path.join(root,`android/app/src/main/res/mipmap-${density}/ic_launcher_foreground.png`);
+  fs.mkdirSync(path.dirname(path2),{recursive:true});
+  await fit(glyph,Math.round(size*SAFE/CANVAS)).writeAsync(path2);
+ }
+}
+
 async function main(){
  const glyph=await loadGlyph();
  const foreground=new Jimp(CANVAS,CANVAS,0x00000000);
@@ -96,9 +125,10 @@ async function main(){
  await foreground.writeAsync(asset('adaptive-icon.png'));
  await foreground.clone().writeAsync(asset('adaptive-icon-monochrome.png'));
  const legacy=new Jimp(CANVAS,CANVAS,BLUE);
- centre(legacy,fit(glyph,636),10);
+ centre(legacy,fit(glyph,580));
  await legacy.writeAsync(asset('icon.png'));
  await legacy.clone().resize(512,512).writeAsync(asset('store-icon-512.png'));
+ await writeLauncher(glyph);
  const notice=new Jimp(96,96,0x00000000);
  centre(notice,fit(glyph,70));
  await notice.writeAsync(asset('notification-icon.png'));
