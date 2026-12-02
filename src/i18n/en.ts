@@ -1,6 +1,9 @@
+import {enDecide} from './en-decide';
+import {enTools} from './en-tools';
+
 // English source strings. Every other locale mirrors these keys; a missing key
 // falls back to this table, never to a raw key, in the signed-out flow.
-export const en: Record<string, string> = {
+const base: Record<string, string> = {
  'intro.hero': 'Know yourself, one small choice at a time.',
  'intro.body': 'Six quick questions, no right answers — just what sounds like you. Nudge uses them to make everyday choices easier.',
  'intro.start': 'Get started',
@@ -59,7 +62,10 @@ export const en: Record<string, string> = {
  'tab.journal': 'Journal',
  'tab.you': 'You',
  'today.done': 'Done for today',
- 'today.doneBody': '{count} answers. That is plenty for one day.',
+ 'today.doneBody': '{count} answers saved today. Your check-in is complete.',
+ 'today.weeklyDone': 'Weekly streak complete',
+ 'today.weeklyBody': '{count} answers today finished your weekly goal.',
+ 'today.todayAnswers': 'Today’s answers',
  'today.allDone': 'All done',
  'today.review': 'Review answers',
  'today.oneMore': 'One more question',
@@ -70,6 +76,10 @@ export const en: Record<string, string> = {
  'today.pausedBody': 'Your answers are saved.',
  'today.caughtUp': 'All caught up',
  'today.caughtUpBody': 'No new questions right now.',
+ 'today.caughtUpReturn': 'New questions arrive with your next daily reminder.',
+ 'today.reviewAnswers': 'Review your answers',
+ 'today.streakWeek': '{count}-day streak — a full week',
+ 'today.streakMonth': '{count}-day streak — a full month',
  'today.chooseTopic': 'Choose a topic',
  'today.questionTitle': 'Today’s question',
  'today.open': 'Open question',
@@ -81,6 +91,7 @@ export const en: Record<string, string> = {
  'today.streak': '{count}-day streak',
  'today.streakFirst': 'First day',
  'today.streakStart': 'Start a streak',
+ 'milestone.saved': '{count} answers saved',
  'today.week': 'This week',
  'you.history': 'Your history',
  'you.reflections': 'Your reflections',
@@ -121,6 +132,8 @@ export const en: Record<string, string> = {
  'appearance.light': 'Light',
  'appearance.dark': 'Dark',
  'status.offline': 'Offline. Changes wait for a connection.',
+ 'status.offlineTitle': 'You are offline',
+ 'status.offlineBody': 'Your saved answers are safe on our servers. Nudge reloads as soon as you reconnect.',
  'header.done': 'Done',
  'header.cancel': 'Cancel',
  'nav.reflections': 'Your reflections',
@@ -134,3 +147,4 @@ export const en: Record<string, string> = {
  'field.hide': 'Hide',
  'account.googleAgain': 'Sign in with Google again',
 };
+export const en: Record<string, string> = {...base, ...enDecide, ...enTools};

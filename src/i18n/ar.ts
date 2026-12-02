@@ -19,6 +19,7 @@ export const ar: Record<string, string> = {
  'act.cancel': 'إلغاء',
  'hint.answer': 'احفظ هذه الإجابة وانتقل إلى السؤال التالي.',
  'hint.multi': 'اختر كل ما يناسبك.',
+ 'q.scenarioHint': 'تخيّل هذا الموقف، ثم اختر ما يناسبك.',
  'hint.multiContinue': 'احفظ هذه الإجابات وانتقل إلى السؤال التالي.',
  'hint.back': 'ارجع إلى السؤال السابق وغيّر إجابتك.',
  'hint.backResults': 'ارجع إلى تأملاتك.',

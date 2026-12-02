@@ -1,6 +1,7 @@
 export type DiscoveryDomain = "rest" | "time" | "values" | "relationships" | "work" | "learning" | "money" | "food" | "culture" | "play" | "creativity" | "childhood" | "uncertainty" | "community" | "places" | "movement" | "digital" | "future" | "home" | "style" | "nature";
 export type DiscoveryResponse =
-  | { kind: "choice"; optionId: string }
+  | { kind: "choice"; optionId: string; reasoning?: string }
+  | { kind: "multi_choice"; optionIds: string[]; reasoning?: string }
   | { kind: "scale"; value: number }
   | { kind: "ranking"; groups: string[][] }
   | { kind: "text"; text: string }
@@ -12,6 +13,7 @@ export type DiscoveryEvidenceState = "you_said" | "early_signal" | "repeated_pat
 export type DiscoveryMood = "happy" | "excited" | "calm" | "sad" | "angry" | "anxious" | "tired" | "mixed";
 export interface DiscoverySignalRule {
   optionId?: string;
+  scaleValues?: number[];
   attributeKey: string;
   value: string;
   statement: string;
@@ -20,6 +22,8 @@ export interface DiscoverySignalRule {
   strength: "direct" | "indirect";
   criterion?: { label: string; decisionDomains: string[] };
 }
+/** A curated question that may follow one or more explicit choice answers. */
+export interface DiscoveryFollowUpTrigger { questionId: string; optionIds?: string[]; scaleValues?: number[]; responseKinds?: DiscoveryResponse["kind"][] }
 export interface DiscoveryQuestion {
   id: string;
   version: number;
@@ -27,8 +31,15 @@ export interface DiscoveryQuestion {
   domain: DiscoveryDomain;
   subdomain: string;
   prompt: string;
-  format: "choice" | "scale" | "ranking" | "text";
+  format: "choice" | "multi_choice" | "scale" | "ranking" | "text";
+  presentation?: "either_or" | "scenario" | "short_text" | "reflection";
   choices?: { id: string; label: string }[];
+  multiChoice?: { min: number; max: number };
+  textLimit?: number;
+  /** A genuinely optional, short explanation attached to a situational answer. */
+  reasoning?: { prompt: string; maxLength?: number };
+  /** Authored semantic concept key used for review and duplicate prevention. */
+  dimensionKey?: string;
   scale?: { min: number; max: number; step: number; minLabel: string; maxLabel: string };
   ranking?: { min: number; max: number; allowTies: boolean };
   purpose: "evidence" | "playful";
@@ -40,6 +51,9 @@ export interface DiscoveryQuestion {
   source: "starter" | "existing" | "generated";
   allowedResponses: DiscoveryNeutralResponse[];
   signals?: DiscoverySignalRule[];
+  followUpFrom?: DiscoveryFollowUpTrigger[];
+  /** A reflection question becomes eligible after one of these answers is 90 days old. */
+  revisitFrom?: string[];
   tags?: string[];
   legacyQuestionId?: string;
   /** An authoring review is not evidence of human/clinical validation. */
@@ -84,4 +98,4 @@ export interface DiscoverySelectionInput {
   now?: number;
   random?: () => number;
 }
-export type DiscoverySelection = { question: DiscoveryQuestion; reason: "explore" | "relevant" | "coverage"; selectorVersion: 1; score: number } | { question: null; reason: "pause" | "exhausted"; selectorVersion: 1; score: 0 };
+export type DiscoverySelection = { question: DiscoveryQuestion; reason: "explore" | "relevant" | "coverage"; selectorVersion: 2; score: number } | { question: null; reason: "pause" | "exhausted"; selectorVersion: 2; score: 0 };

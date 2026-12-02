@@ -1,0 +1,50 @@
+{
+  "version": "0.9.8",
+  "versionCode": 18,
+  "file": "dist/nudge-preview-0.9.8-universal.apk",
+  "bytes": 42652490,
+  "sha256": "2de7a308f1f8f3c0803a90ed36f993f315af9849f7036e2fedf2d61081c4e2d7",
+  "package": "com.projectnudge.app",
+  "minSdk": 24,
+  "targetSdk": 36,
+  "abis": ["arm64-v8a", "x86_64"],
+  "signerCertificateSha256": "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c",
+  "signatureSchemes": { "v1": false, "v2": true, "v3": false },
+  "zipalignChecked": true,
+  "zipalign16Kb": true,
+  "bundle": {
+    "entry": "assets/index.android.bundle",
+    "bytes": 2556568,
+    "harnessEnvironmentStringPresent": false,
+    "galleryDeepLinkStringPresent": false,
+    "developmentModuleStringsPresent": true,
+    "runtimeGalleryDeepLinkInert": true,
+    "emailAuthStringsPresent": true
+  },
+  "installedBaseApkSha256Matches": true,
+  "adbReverseList": "",
+  "signedOutNudgeAlarmLines": 0,
+  "sourceChecks": {
+    "typecheck": true,
+    "nativeTestsPassed": 108,
+    "nativeTestSuites": 10,
+    "sharedCoreHashesVerified": 10,
+    "notificationConfig": true,
+    "pushManifest": true
+  },
+  "emailAuth": {
+    "clientSignInVerified": true,
+    "clientSignUpRendered": true,
+    "publicSignUpDeliveryVerified": false,
+    "serverConfigChanged": false,
+    "invalidSignInError": "Email or password is incorrect. Try again.",
+    "passwordToggleVerified": true,
+    "inlineValidationVerified": true,
+    "confirmMismatchDeviceVerified": false,
+    "confirmMismatchUnitVerified": true
+  },
+  "verifiedAt": "2026-11-19",
+  "storeReady": false,
+  "authenticatedAcceptanceComplete": false,
+  "physicalAcceptanceComplete": false
+}

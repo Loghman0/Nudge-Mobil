@@ -19,6 +19,7 @@ export const zh: Record<string, string> = {
  'act.cancel': '取消',
  'hint.answer': '保存这个回答，进入下一题。',
  'hint.multi': '选出所有符合你的选项。',
+ 'q.scenarioHint': '想象一下这个情境，然后选择适合你的选项。',
  'hint.multiContinue': '保存这些回答，进入下一题。',
  'hint.back': '回到上一题，修改回答。',
  'hint.backResults': '回到你的回顾。',

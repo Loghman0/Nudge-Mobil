@@ -7,9 +7,10 @@ export function deriveDiscoveryObservations(answers:readonly DiscoveryAnswer[],c
     if(answer.useInProfile===false||answer.superseded)continue;
     const q=catalog.find(q=>q.id===answer.questionId&&q.version===answer.questionVersion);
     if(!q||q.purpose!=='evidence'||!validateDiscoveryResponse(q,answer.response).value)continue;
-    const picked=answer.response.kind==='choice'?[answer.response.optionId]:answer.response.kind==='ranking'?answer.response.groups[0]??[]:[];
+    const picked=answer.response.kind==='choice'?[answer.response.optionId]:answer.response.kind==='multi_choice'?answer.response.optionIds:answer.response.kind==='ranking'?answer.response.groups[0]??[]:[];
     for(const signal of q.signals??[]){
-      if(!signal.optionId||!picked.includes(signal.optionId))continue;
+      const selected=signal.optionId?picked.includes(signal.optionId):answer.response.kind==='scale'&&signal.scaleValues?.includes(answer.response.value);
+      if(!selected)continue;
       const id=`${signal.attributeKey}:${identity(signal.scope)}:${identity(signal.value)}`;
       const evidenceId=answer.id??`preview:${q.id}`;
       const existing=observations.get(id);

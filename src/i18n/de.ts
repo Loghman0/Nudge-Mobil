@@ -19,6 +19,7 @@ export const de: Record<string, string> = {
  'act.cancel': 'Abbrechen',
  'hint.answer': 'Speichert diese Antwort und öffnet die nächste Frage.',
  'hint.multi': 'Wähle alle Antworten, die passen.',
+ 'q.scenarioHint': 'Stell dir diese Situation vor und wähle, was passt.',
  'hint.multiContinue': 'Speichere diese Antworten und öffne die nächste Frage.',
  'hint.back': 'Zurück zur vorherigen Frage, um deine Antwort zu ändern.',
  'hint.backResults': 'Zurück zu deinen Reflexionen.',

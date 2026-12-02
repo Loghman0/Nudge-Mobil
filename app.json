@@ -13,7 +13,7 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#355db9"
+      "backgroundColor": "#151e2c"
     },
     "updates": {
       "enabled": false

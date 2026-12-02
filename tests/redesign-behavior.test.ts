@@ -20,7 +20,7 @@ test('first-use notification permission respects a past choice and OS denial',()
  assert.equal(shouldAskPushOnce({status:'undetermined',canAskAgain:false},false),false);
 });
 test('answer milestones cannot be re-earned by editing, deleting, or a bad counter',()=>{
- assert.equal(nextMilestone(5,6),6);assert.equal(nextMilestone(6,6),null);assert.equal(nextMilestone(10,5),null);assert.equal(nextMilestone(10,9),null);assert.equal(nextMilestone(11,24),null);assert.equal(nextMilestone(24,25),25);assert.equal(nextMilestone(0,26),25);assert.equal(nextMilestone(-1,6),null);assert.equal(nextMilestone(0,NaN),null);
+ assert.equal(nextMilestone(2,3),3);assert.equal(nextMilestone(3,3),null);assert.equal(nextMilestone(10,5),null);assert.equal(nextMilestone(20,9),null);assert.equal(nextMilestone(8,21),21);assert.equal(nextMilestone(0,150),150);assert.equal(nextMilestone(-1,6),null);assert.equal(nextMilestone(0,NaN),null);
 });
 test('automatic timezone sync serializes concurrent refreshes and retries a failed write',async()=>{
  let requests=0,fail=true,finish!:()=>void;const gate=new Promise<void>(resolve=>finish=resolve);

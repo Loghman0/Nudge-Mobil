@@ -11,6 +11,7 @@ import {SETTING_CATEGORIES,type SettingCategory} from '../settings-api';
 import {DISCOVERY_MOODS,type DiscoveryMood} from '../discovery-api';
 import {moodDecisionPriorities} from '../core/mood';
 import {MoodChoices} from './MoodChoices';
+import {t,useLocale} from '../i18n';
 export {decisionInput,emptyDecisionDraft,type DecisionDraft} from '../decision-draft';
 const FormDisabled=createContext(false);
 export function DecisionField({label,value,onChange,theme,maxLength=100,multiline=false,numeric=false,placeholder,disabled=false,compact=false,hideLabel=false,autoFocus=false,returnKeyType,onSubmitEditing}:{label:string;value:string;onChange:(value:string)=>void;theme:Theme;maxLength?:number;multiline?:boolean;numeric?:boolean;placeholder?:string;disabled?:boolean;compact?:boolean;hideLabel?:boolean;autoFocus?:boolean;returnKeyType?:'done'|'search';onSubmitEditing?:()=>void}){
@@ -26,121 +27,123 @@ export function DecisionForm({theme,api,draft,onChange,onCreate,disabled,error,o
  const [showMood,setShowMood]=useState(false),[changeMood,setChangeMood]=useState(false);
  const [showFullPriorities,setShowFullPriorities]=useState(false);
  const [customSetting,setCustomSetting]=useState(()=>!!draft.domain.trim()&&!canonicalSetting(draft.domain));
+ useLocale();
  useEffect(()=>{const canonical=canonicalSetting(draft.domain);if(canonical)setCustomSetting(false);else if(draft.domain.trim())setCustomSetting(true);},[draft.domain]);
  const patch=(value:Partial<DecisionDraft>)=>{onChange(patchDecisionDraft(draft,{...value,...(value.options?{criteria:criteriaForOptions(draft.criteria,value.options.map(label=>label.trim()).filter(Boolean))}:{})}));setLocalError('');};
  const labels=draft.options.map(label=>label.trim()).filter(Boolean);
  const back=()=>{if(disabled)return;onStepChange(0);setLocalError('');onStageChange?.();};
  useEffect(()=>{const listener=BackHandler.addEventListener('hardwareBackPress',()=>{if(disabled)return true;if(step>0){back();return true;}return false;});return()=>listener.remove();},[step,disabled]);
- useEffect(()=>{AccessibilityInfo.announceForAccessibility(step===2?'Optional priorities and ratings':step===3?'Review your choice':'Your options');},[step]);
+ useEffect(()=>{AccessibilityInfo.announceForAccessibility(step===2?t('form.announce.priorities'):step===3?t('form.announce.review'):t('form.announce.options'));},[step]);
  function changeCriterion(index:number,value:Partial<ComparisonCriterion>){patch({criteria:draft.criteria.map((c,i)=>i===index?{...c,...value}:c)});}
  const firstPriority=draft.criteria[0];
  const quickPriority=draft.basis==='criteria'&&!showFullPriorities&&draft.criteria.length<=1&&(!firstPriority||
   (firstPriority.unit==='points'&&firstPriority.low===0&&firstPriority.high===10&&firstPriority.direction==='higher'));
- async function loadSuggestions(){setSuggesting(true);setLocalError('');try{setSuggestions(await api.suggestions(draft.domain,draft.category));}catch(reason){setLocalError(reason instanceof Error?reason.message:'Could not load suggestions. You can add your own criteria.');}finally{setSuggesting(false);}}
+ async function loadSuggestions(){setSuggesting(true);setLocalError('');try{setSuggestions(await api.suggestions(draft.domain,draft.category));}catch(reason){setLocalError(reason instanceof Error?reason.message:t('form.suggestError'));}finally{setSuggesting(false);}}
  const optionRows=draft.options.map((label,index)=><Stagger key={index} index={index}>
    <View style={styles.optionRow}>
-    <View style={styles.optionField}><DecisionField compact hideLabel label={`Option ${optionLetters[index]??index+1}`} placeholder={`Option ${optionLetters[index]??''}`} value={label} onChange={value=>patch({options:draft.options.map((v,i)=>i===index?value:v)})} theme={theme} maxLength={80}/></View>
-    {draft.options.length>2&&<Pressable accessibilityRole="button" accessibilityLabel={`Remove option ${optionLetters[index]??index+1}`} accessibilityHint="Removes this option." disabled={disabled} hitSlop={6} onPress={()=>patch({options:draft.options.filter((_,i)=>i!==index)})}
+    <View style={styles.optionField}><DecisionField compact hideLabel label={t('form.optionLabel',{letter:optionLetters[index]??String(index+1)})} placeholder={t('form.optionLabel',{letter:optionLetters[index]??''})} value={label} onChange={value=>patch({options:draft.options.map((v,i)=>i===index?value:v)})} theme={theme} maxLength={80}/></View>
+    {draft.options.length>2&&<Pressable accessibilityRole="button" accessibilityLabel={t('form.removeOption',{letter:optionLetters[index]??String(index+1)})} accessibilityHint={t('form.removeOptionHint')} disabled={disabled} hitSlop={6} onPress={()=>patch({options:draft.options.filter((_,i)=>i!==index)})}
      style={({pressed})=>[styles.removeOption,{backgroundColor:pressed?theme.selection:'transparent',opacity:disabled?0.45:1}]}><Ionicons name="close" size={20} color={theme.muted}/></Pressable>}
    </View>
   </Stagger>);
   return <FormDisabled.Provider value={disabled}><View style={[ui.stack,step<=1&&styles.optionStack]}>
   <View accessibilityRole="tablist" style={styles.stages}>
-   <StageChip label="Options" selected={step<=1} valid={labels.length>=2} theme={theme} disabled={disabled} onPress={()=>{onStepChange(0);setLocalError('');onStageChange?.();}}/>
-   <StageChip label="Priorities" selected={step===2} valid={draft.basis==='journal'||draft.criteria.some(criterion=>criterion.label.trim().length>0)} theme={theme} disabled={disabled} onPress={()=>{onStepChange(2);setLocalError('');onStageChange?.();}}/>
-   <StageChip label="Review" selected={step===3} theme={theme} disabled={disabled} onPress={()=>{onStepChange(3);setLocalError('');onStageChange?.();}}/>
+   <StageChip label={t('form.stage.options')} selected={step<=1} valid={labels.length>=2} theme={theme} disabled={disabled} onPress={()=>{onStepChange(0);setLocalError('');onStageChange?.();}}/>
+   <StageChip label={t('form.stage.priorities')} selected={step===2} valid={draft.basis==='journal'||draft.criteria.some(criterion=>criterion.label.trim().length>0)} theme={theme} disabled={disabled} onPress={()=>{onStepChange(2);setLocalError('');onStageChange?.();}}/>
+   <StageChip label={t('form.stage.review')} selected={step===3} theme={theme} disabled={disabled} onPress={()=>{onStepChange(3);setLocalError('');onStageChange?.();}}/>
   </View>
   {(step===0||step===1)&&<>
-   <Copy theme={theme} kind="title">What are you choosing?</Copy>
+   <Copy theme={theme} kind="title">{t('form.choosing')}</Copy>
+   <Copy theme={theme} kind="muted">{t('form.choosingHelper')}</Copy>
    {draft.options.length>4
     ? <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} style={styles.optionList} contentContainerStyle={ui.smallStack}>{optionRows}</ScrollView>
     : <View style={ui.smallStack}>{optionRows}</View>}
-   {draft.options.length<8&&<Action icon="add" label="Add option" theme={theme} disabled={disabled} onPress={()=>patch({options:[...draft.options,'']})}/>}
-   <View accessibilityRole="radiogroup" accessibilityLabel="Setting" style={styles.chips}>
-    {settingChoices.map(choice=><SettingChip key={choice.id} label={choice.label} theme={theme} disabled={disabled} selected={!customSetting&&draft.domain.trim().toLowerCase()===choice.domain.toLowerCase()}
+   {draft.options.length<8&&<Action icon="add" label={t('form.addOption')} theme={theme} disabled={disabled} onPress={()=>patch({options:[...draft.options,'']})}/>}
+   <View accessibilityRole="radiogroup" accessibilityLabel={t('form.setting')} style={styles.chips}>
+    {settingChoices.map(choice=><SettingChip key={choice.id} label={t(choice.label)} theme={theme} disabled={disabled} selected={!customSetting&&draft.domain.trim().toLowerCase()===choice.domain.toLowerCase()}
      onPress={()=>{setCustomSetting(false);patch({domain:choice.domain,category:choice.category});setSuggestions(null);}}/>)}
-    <SettingChip label="Other" theme={theme} disabled={disabled} selected={customSetting}
+    <SettingChip label={t('form.setting.other')} theme={theme} disabled={disabled} selected={customSetting}
      onPress={()=>{setCustomSetting(true);patch({domain:'',category:undefined});setSuggestions(null);}}/>
    </View>
-   {customSetting&&<DecisionField label="Describe the setting" placeholder="For example, choosing a laptop" value={draft.domain} onChange={domain=>{patch({domain});setSuggestions(null);}} theme={theme}/>}
+   {customSetting&&<DecisionField label={t('form.settingOtherLabel')} placeholder={t('form.settingOtherPlaceholder')} value={draft.domain} onChange={domain=>{patch({domain});setSuggestions(null);}} theme={theme}/>}
   </>}
   {step===2&&quickPriority&&<>
-   <Copy theme={theme} kind="hero">What matters most for this choice?</Copy>
-   <DecisionField label="Priority" placeholder="For example, easier to get to" value={firstPriority?.label??''} theme={theme}
+   <Copy theme={theme} kind="hero">{t('form.priorityHero')}</Copy>
+   <DecisionField label={t('form.priorityLabel')} placeholder={t('form.priorityPlaceholder')} value={firstPriority?.label??''} theme={theme}
     onChange={label=>patch({criteria:[firstPriority?{...firstPriority,label,discoverySuggestion:undefined}:freshCriterion(label)]})}/>
-   <Copy theme={theme} kind="muted">Rate how well each option fits from 0 to 10. Leave an unknown rating blank.</Copy>
-   {labels.map(label=><DecisionField key={label} label={label} placeholder="Unknown" numeric theme={theme} disabled={!firstPriority?.label.trim()}
+   <Copy theme={theme} kind="muted">{t('form.priorityHint')}</Copy>
+   {labels.map(label=><DecisionField key={label} label={label} placeholder={t('form.unknown')} numeric theme={theme} disabled={!firstPriority?.label.trim()}
     maxLength={20} value={firstPriority?.values[label]?.value?.toString()??''}
     onChange={value=>{if(firstPriority)changeCriterion(0,{values:{...firstPriority.values,[label]:{...firstPriority.values[label],value:value.trim()===''?null:Number(value)}}});}}/>)}
-   <Action label="More comparison options" theme={theme} disabled={disabled} onPress={()=>setShowFullPriorities(true)}/>
+   <Action label={t('form.moreOptions')} theme={theme} disabled={disabled} onPress={()=>setShowFullPriorities(true)}/>
   </>}
   {step===2&&!quickPriority&&<>
-   <Copy theme={theme} kind="hero">Priorities & ratings</Copy>
-   <Action label="My recorded preferences and experiences" theme={theme} selected={draft.basis==='journal'} disabled={disabled} onPress={()=>patch({basis:'journal'})}/>
-   <Action label="Criteria I choose" theme={theme} selected={draft.basis==='criteria'} disabled={disabled} onPress={()=>patch({basis:'criteria'})}/>
-   {onMoodChange&&<Action label={showMood?'Hide mood priorities':'Consider how I feel'} theme={theme} disabled={disabled} onPress={()=>setShowMood(!showMood)}/>}
+   <Copy theme={theme} kind="hero">{t('form.prioritiesHero')}</Copy>
+   <Action label={t('form.basisJournal')} theme={theme} selected={draft.basis==='journal'} disabled={disabled} onPress={()=>patch({basis:'journal'})}/>
+   <Action label={t('form.basisCriteria')} theme={theme} selected={draft.basis==='criteria'} disabled={disabled} onPress={()=>patch({basis:'criteria'})}/>
+   {onMoodChange&&<Action label={showMood?t('form.hideMood'):t('form.considerMood')} theme={theme} disabled={disabled} onPress={()=>setShowMood(!showMood)}/>}
    {showMood&&onMoodChange&&<Card theme={theme}>
-    {sessionMood?<><Copy theme={theme} kind="title">Current mood: {DISCOVERY_MOODS.find(item=>item.id===sessionMood)!.label}</Copy><Action label={changeMood?'Keep this mood':'Change mood'} theme={theme} disabled={disabled} onPress={()=>setChangeMood(!changeMood)}/></>:null}
+    {sessionMood?<><Copy theme={theme} kind="title">{t('form.currentMood',{label:DISCOVERY_MOODS.find(item=>item.id===sessionMood)!.label})}</Copy><Action label={changeMood?t('form.keepMood'):t('form.changeMood')} theme={theme} disabled={disabled} onPress={()=>setChangeMood(!changeMood)}/></>:null}
     {(!sessionMood||changeMood)&&<MoodChoices value={sessionMood} onChange={onMoodChange} theme={theme} disabled={disabled}/>}
-    {!!sessionMood&&<Copy theme={theme} kind="muted">Add a priority if it matters here, then rate the options yourself.</Copy>}
-    {moodDecisionPriorities(sessionMood).map(priority=><Action key={priority.id} label={`Use ${priority.label}`} theme={theme} disabled={disabled||draft.criteria.length>=5||draft.criteria.some(item=>item.label.trim().toLowerCase()===priority.label.toLowerCase())} onPress={()=>patch({basis:'criteria',criteria:[...draft.criteria,{...freshCriterion(priority.label),direction:priority.direction}]})}/>)}
+    {!!sessionMood&&<Copy theme={theme} kind="muted">{t('form.moodHint')}</Copy>}
+    {moodDecisionPriorities(sessionMood).map(priority=><Action key={priority.id} label={t('form.usePriority',{label:priority.label})} theme={theme} disabled={disabled||draft.criteria.length>=5||draft.criteria.some(item=>item.label.trim().toLowerCase()===priority.label.toLowerCase())} onPress={()=>patch({basis:'criteria',criteria:[...draft.criteria,{...freshCriterion(priority.label),direction:priority.direction}]})}/>)}
    </Card>}
-   {draft.basis==='journal'?<Copy theme={theme} kind="muted">Nudge can reflect on relevant experiences you have saved. If there is not enough evidence, it will leave the choice open.</Copy>:<>
-    <Copy theme={theme} kind="muted">Use your own ratings or known measurements. Leave anything you do not know blank.</Copy>
-    <Action label="Suggest criteria from my answers" busy={suggesting} theme={theme} disabled={disabled||suggesting} onPress={()=>void loadSuggestions()}/>
-    {suggestions&&!suggestions.suggestions.length&&<Copy theme={theme} kind="muted">No relevant suggestion for this setting yet. Add what matters to you.</Copy>}
-    {suggestions?.suggestions.map(suggestion=><Card key={suggestion.id} theme={theme}><Copy theme={theme} kind="title">{suggestion.label}</Copy><Copy theme={theme}>{suggestion.statement}</Copy><Copy theme={theme} kind="muted">Applies to: {suggestion.scope}. Review how it fits this choice.</Copy><Action label={`Use ${suggestion.label}`} theme={theme} disabled={disabled||draft.criteria.length>=5||draft.criteria.some(c=>c.discoverySuggestion?.id===suggestion.id)} onPress={()=>patch({criteria:[...draft.criteria,{...freshCriterion(suggestion.label),discoverySuggestion:{id:suggestion.id,generation:suggestions.generation}}]})}/></Card>)}
+   {draft.basis==='journal'?<Copy theme={theme} kind="muted">{t('form.journalBasis')}</Copy>:<>
+    <Copy theme={theme} kind="muted">{t('form.criteriaBasis')}</Copy>
+    <Action label={t('form.suggest')} busy={suggesting} theme={theme} disabled={disabled||suggesting} onPress={()=>void loadSuggestions()}/>
+    {suggestions&&!suggestions.suggestions.length&&<Copy theme={theme} kind="muted">{t('form.noSuggestions')}</Copy>}
+    {suggestions?.suggestions.map(suggestion=><Card key={suggestion.id} theme={theme}><Copy theme={theme} kind="title">{suggestion.label}</Copy><Copy theme={theme}>{suggestion.statement}</Copy><Copy theme={theme} kind="muted">{t('form.suggestionScope',{scope:suggestion.scope})}</Copy><Action label={t('form.usePriority',{label:suggestion.label})} theme={theme} disabled={disabled||draft.criteria.length>=5||draft.criteria.some(c=>c.discoverySuggestion?.id===suggestion.id)} onPress={()=>patch({criteria:[...draft.criteria,{...freshCriterion(suggestion.label),discoverySuggestion:{id:suggestion.id,generation:suggestions.generation}}]})}/></Card>)}
     {draft.criteria.map((criterion,index)=><Card key={criterion.id} theme={theme}>
-     <DecisionField label={`Criterion ${index+1}`} value={criterion.label} onChange={label=>changeCriterion(index,{label,discoverySuggestion:undefined})} theme={theme}/>
-     {labels.map(label=><View key={label} style={ui.smallStack}><DecisionField label={`${label} · ${criterion.unit||'value'}`} placeholder="Unknown" numeric value={criterion.values[label]?.value==null?'':String(criterion.values[label].value)} onChange={value=>changeCriterion(index,{values:{...criterion.values,[label]:{...criterion.values[label],value:value.trim()===''?null:Number(value)}}})} theme={theme} maxLength={20}/>
-      {sources===criterion.id&&<><DecisionField label={`${label} source link (optional)`} value={criterion.values[label]?.sourceUrl??''} onChange={sourceUrl=>changeCriterion(index,{values:{...criterion.values,[label]:{...(criterion.values[label]??{value:null}),sourceUrl}}})} theme={theme} maxLength={2048}/><DecisionField label={`${label} note (optional)`} value={criterion.values[label]?.note??''} onChange={note=>changeCriterion(index,{values:{...criterion.values,[label]:{...(criterion.values[label]??{value:null}),note}}})} theme={theme} maxLength={500} multiline/></>}
+     <DecisionField label={t('form.criterion',{index:index+1})} value={criterion.label} onChange={label=>changeCriterion(index,{label,discoverySuggestion:undefined})} theme={theme}/>
+     {labels.map(label=><View key={label} style={ui.smallStack}><DecisionField label={`${label} · ${criterion.unit||t('form.value')}`} placeholder={t('form.unknown')} numeric value={criterion.values[label]?.value==null?'':String(criterion.values[label].value)} onChange={value=>changeCriterion(index,{values:{...criterion.values,[label]:{...criterion.values[label],value:value.trim()===''?null:Number(value)}}})} theme={theme} maxLength={20}/>
+      {sources===criterion.id&&<><DecisionField label={t('form.sourceLink',{label})} value={criterion.values[label]?.sourceUrl??''} onChange={sourceUrl=>changeCriterion(index,{values:{...criterion.values,[label]:{...(criterion.values[label]??{value:null}),sourceUrl}}})} theme={theme} maxLength={2048}/><DecisionField label={t('form.valueNote',{label})} value={criterion.values[label]?.note??''} onChange={note=>changeCriterion(index,{values:{...criterion.values,[label]:{...(criterion.values[label]??{value:null}),note}}})} theme={theme} maxLength={500} multiline/></>}
      </View>)}
-     <Copy theme={theme} kind="muted">{criterion.low}–{criterion.high} {criterion.unit} · {criterion.direction==='higher'?'Higher':'Lower'} suits you · Importance {criterion.weight}/5</Copy>
-     <Action label={advanced===criterion.id?'Hide scale and importance':'Scale and importance'} theme={theme} disabled={disabled} onPress={()=>setAdvanced(advanced===criterion.id?null:criterion.id)}/>
-     {advanced===criterion.id&&<View style={ui.stack}><DecisionField label="Unit" value={criterion.unit} onChange={unit=>changeCriterion(index,{unit})} theme={theme} maxLength={40}/><DecisionField label="Lowest possible value" numeric value={String(criterion.low)} onChange={value=>changeCriterion(index,{low:Number(value)})} theme={theme} maxLength={20}/><DecisionField label="Highest possible value" numeric value={String(criterion.high)} onChange={value=>changeCriterion(index,{high:Number(value)})} theme={theme} maxLength={20}/>
-      <Action label="Higher values suit me" theme={theme} selected={criterion.direction==='higher'} disabled={disabled} onPress={()=>changeCriterion(index,{direction:'higher'})}/><Action label="Lower values suit me" theme={theme} selected={criterion.direction==='lower'} disabled={disabled} onPress={()=>changeCriterion(index,{direction:'lower'})}/>
-      <Copy theme={theme}>Importance</Copy><View style={ui.row}>{[1,2,3,4,5].map(weight=><Action key={weight} label={String(weight)} theme={theme} selected={criterion.weight===weight} disabled={disabled} onPress={()=>changeCriterion(index,{weight})}/>)}</View>
+     <Copy theme={theme} kind="muted">{t('form.criterionSummary',{low:criterion.low,high:criterion.high,unit:criterion.unit,direction:criterion.direction==='higher'?t('form.higher'):t('form.lower'),weight:criterion.weight})}</Copy>
+     <Action label={advanced===criterion.id?t('form.hideScale'):t('form.scale')} theme={theme} disabled={disabled} onPress={()=>setAdvanced(advanced===criterion.id?null:criterion.id)}/>
+     {advanced===criterion.id&&<View style={ui.stack}><DecisionField label={t('form.unit')} value={criterion.unit} onChange={unit=>changeCriterion(index,{unit})} theme={theme} maxLength={40}/><DecisionField label={t('form.lowest')} numeric value={String(criterion.low)} onChange={value=>changeCriterion(index,{low:Number(value)})} theme={theme} maxLength={20}/><DecisionField label={t('form.highest')} numeric value={String(criterion.high)} onChange={value=>changeCriterion(index,{high:Number(value)})} theme={theme} maxLength={20}/>
+      <Action label={t('form.higherSuits')} theme={theme} selected={criterion.direction==='higher'} disabled={disabled} onPress={()=>changeCriterion(index,{direction:'higher'})}/><Action label={t('form.lowerSuits')} theme={theme} selected={criterion.direction==='lower'} disabled={disabled} onPress={()=>changeCriterion(index,{direction:'lower'})}/>
+      <Copy theme={theme}>{t('form.importance')}</Copy><View style={ui.row}>{[1,2,3,4,5].map(weight=><Action key={weight} label={String(weight)} theme={theme} selected={criterion.weight===weight} disabled={disabled} onPress={()=>changeCriterion(index,{weight})}/>)}</View>
      </View>}
-     <Action label={sources===criterion.id?'Hide notes and sources':'Add notes or sources'} theme={theme} disabled={disabled} onPress={()=>setSources(sources===criterion.id?null:criterion.id)}/>
-     <Action label="Remove criterion" theme={theme} disabled={disabled} onPress={()=>patch({criteria:draft.criteria.filter((_,i)=>i!==index)})}/>
+     <Action label={sources===criterion.id?t('form.hideNotes'):t('form.addNotes')} theme={theme} disabled={disabled} onPress={()=>setSources(sources===criterion.id?null:criterion.id)}/>
+     <Action label={t('form.removeCriterion')} theme={theme} disabled={disabled} onPress={()=>patch({criteria:draft.criteria.filter((_,i)=>i!==index)})}/>
     </Card>)}
-    {draft.criteria.length<5&&<Action label="Add a criterion" theme={theme} disabled={disabled} onPress={()=>patch({criteria:[...draft.criteria,freshCriterion()]})}/>}
+    {draft.criteria.length<5&&<Action label={t('form.addCriterion')} theme={theme} disabled={disabled} onPress={()=>patch({criteria:[...draft.criteria,freshCriterion()]})}/>}
    </>}
   </>}
   {step===2&&<>
-   {draft.appliedSource&&<Card theme={theme}><Copy theme={theme}>Using {draft.appliedSource.name}</Copy><Copy theme={theme} kind="muted">Review the setting and meanings for this choice.</Copy><Action label="Remove saved setting" theme={theme} disabled={disabled} onPress={()=>onChange(detachDraftSetting(draft,true))}/></Card>}
+   {draft.appliedSource&&<Card theme={theme}><Copy theme={theme}>{t('form.usingSetting',{name:draft.appliedSource.name})}</Copy><Copy theme={theme} kind="muted">{t('form.settingReview')}</Copy><Action label={t('form.removeSetting')} theme={theme} disabled={disabled} onPress={()=>onChange(detachDraftSetting(draft,true))}/></Card>}
    {savedPriorities}
-   <Action label={details?"Hide extra context":"Add context (optional)"} theme={theme} disabled={disabled} onPress={()=>setDetails(!details)}/>
-   {details&&<><DecisionField label="What matters in this choice?" value={draft.goal} onChange={goal=>patch({goal})} theme={theme} maxLength={300}/>
-   <Action label={draft.category?'Type: '+categoryName(draft.category):'Choose a type (optional)'} theme={theme} disabled={disabled} onPress={()=>setCategories(!categories)}/>
+   <Action label={details?t('form.hideContext'):t('form.addContext')} theme={theme} disabled={disabled} onPress={()=>setDetails(!details)}/>
+   {details&&<><DecisionField label={t('form.goal')} value={draft.goal} onChange={goal=>patch({goal})} theme={theme} maxLength={300}/>
+   <Action label={draft.category?t('form.typePrefix',{name:categoryName(draft.category)}):t('form.chooseType')} theme={theme} disabled={disabled} onPress={()=>setCategories(!categories)}/>
    {categories&&<View style={ui.smallStack}>{SETTING_CATEGORIES.map(category=><Action key={category} label={categoryName(category)} theme={theme} selected={draft.category===category} disabled={disabled} onPress={()=>{patch({category});setCategories(false);}}/>)}</View>}
-   {labels.map(label=><DecisionField key={label} label={`What does ${label} mean here?`} value={draft.details[label]??''} onChange={value=>patch({details:{...draft.details,[label]:value}})} theme={theme} maxLength={500} multiline/>)}
+   {labels.map(label=><DecisionField key={label} label={t('form.meaningHere',{label})} value={draft.details[label]??''} onChange={value=>patch({details:{...draft.details,[label]:value}})} theme={theme} maxLength={500} multiline/>)}
    </>}
   </>}
   {step===3&&<>
-   <Copy theme={theme} kind="hero">Does this describe your choice?</Copy>
-   <Action label={showTitle?'Hide title':'Add a title'} theme={theme} disabled={disabled} onPress={()=>setShowTitle(!showTitle)}/>
-   {showTitle&&<DecisionField label="Title (optional)" value={draft.title} onChange={title=>patch({title})} theme={theme} maxLength={120}/>}
+   <Copy theme={theme} kind="hero">{t('form.reviewHero')}</Copy>
+   <Action label={showTitle?t('form.hideTitle'):t('form.addTitle')} theme={theme} disabled={disabled} onPress={()=>setShowTitle(!showTitle)}/>
+   {showTitle&&<DecisionField label={t('form.titleLabel')} value={draft.title} onChange={title=>patch({title})} theme={theme} maxLength={120}/>}
    <Card theme={theme}><Copy theme={theme} kind="title">{draft.domain}</Copy>{!!draft.goal&&<Copy theme={theme}>{draft.goal}</Copy>}{labels.map(label=><View key={label} style={ui.smallStack}><Copy theme={theme}>{label}</Copy>{!!draft.details[label]&&<Copy theme={theme} kind="muted">{draft.details[label]}</Copy>}</View>)}</Card>
-   <Copy theme={theme}>{draft.basis==='criteria'?'Using your criteria and entered values. Unknowns stay unknown.':'Using relevant recorded experiences. Nudge has not verified facts about these options.'}</Copy>
-   {draft.basis==='criteria'&&draft.criteria.map(c=><Card key={c.id} theme={theme}><Copy theme={theme} kind="title">{c.label}</Copy><Copy theme={theme} kind="muted">{c.low}–{c.high} {c.unit} · {c.direction} is better · Importance {c.weight}/5</Copy>{labels.map(label=><Copy key={label} theme={theme}>{label}: {c.values[label]?.value==null?'Unknown':c.values[label].value}{c.unit?' '+c.unit:''}</Copy>)}</Card>)}
-   <DecisionField label="What do you expect to happen? (optional)" value={draft.expectedOutcome} onChange={expectedOutcome=>patch({expectedOutcome})} theme={theme} maxLength={300} multiline/>
+   <Copy theme={theme}>{draft.basis==='criteria'?t('form.reviewCriteria'):t('form.reviewJournal')}</Copy>
+   {draft.basis==='criteria'&&draft.criteria.map(c=><Card key={c.id} theme={theme}><Copy theme={theme} kind="title">{c.label}</Copy><Copy theme={theme} kind="muted">{t('form.reviewCriterion',{low:c.low,high:c.high,unit:c.unit,direction:c.direction,weight:c.weight})}</Copy>{labels.map(label=><Copy key={label} theme={theme}>{label}: {c.values[label]?.value==null?t('form.unknown'):c.values[label].value}{c.unit?' '+c.unit:''}</Copy>)}</Card>)}
+   <DecisionField label={t('form.expected')} value={draft.expectedOutcome} onChange={expectedOutcome=>patch({expectedOutcome})} theme={theme} maxLength={300} multiline/>
   </>}
   {!!(localError||error)&&<StatusBanner theme={theme} tone="danger">{localError||error}</StatusBanner>}
-  {!pinned&&<Action label="Compare these options" theme={theme} primary disabled={disabled} onPress={()=>{try{onCreate(decisionInput(draft,randomUUID()));}catch(reason){setLocalError(reason instanceof Error?reason.message:'Review this decision first.');}}}/>}
-  {(step===0||step===1)&&<Action label={draft.basis==='criteria'?"Edit priorities & ratings":"Choose one priority"} theme={theme} disabled={disabled} onPress={()=>{setShowFullPriorities(false);patch({basis:'criteria'});onStepChange(2);onStageChange?.();}}/>}
-  {step>=2&&<Action label="Back to options" theme={theme} disabled={disabled} onPress={back}/>}
+  {!pinned&&<Action label={t('form.compareThese')} theme={theme} primary disabled={disabled} onPress={()=>{try{onCreate(decisionInput(draft,randomUUID()));}catch(reason){setLocalError(reason instanceof Error?reason.message:t('decide.reviewFirst'));}}}/>}
+  {(step===0||step===1)&&<Action label={draft.basis==='criteria'?t('form.editPriorities'):t('form.chooseOnePriority')} theme={theme} disabled={disabled} onPress={()=>{setShowFullPriorities(false);patch({basis:'criteria'});onStepChange(2);onStageChange?.();}}/>}
+  {step>=2&&<Action label={t('form.backToOptions')} theme={theme} disabled={disabled} onPress={back}/>}
  </View></FormDisabled.Provider>;
 }
 const optionLetters=['A','B','C','D','E','F','G','H'];
 const settingChoices=[
- {id:'game',label:'Game',domain:'Game',category:'entertainment'},
- {id:'project',label:'Project',domain:'Project',category:'work'},
- {id:'work',label:'Work',domain:'Work',category:'work'},
- {id:'everyday',label:'Everyday',domain:'Everyday life',category:'lifestyle'},
+ {id:'game',label:'form.setting.game',domain:'Game',category:'entertainment'},
+ {id:'project',label:'form.setting.project',domain:'Project',category:'work'},
+ {id:'work',label:'form.setting.work',domain:'Work',category:'work'},
+ {id:'everyday',label:'form.setting.everyday',domain:'Everyday life',category:'lifestyle'},
 ] as const satisfies readonly {id:string;label:string;domain:string;category:SettingCategory}[];
 const canonicalSetting=(domain:string)=>settingChoices.find(choice=>choice.domain.toLowerCase()===domain.trim().toLowerCase());
-const categoryName=(category:SettingCategory)=>category[0].toUpperCase()+category.slice(1);
+const categoryName=(category:SettingCategory)=>t(`cat.${category}`);
 function SettingChip({label,selected,onPress,theme,disabled}:{label:string;selected:boolean;onPress:()=>void;theme:Theme;disabled:boolean}){
  return <Pressable accessibilityRole="radio" accessibilityState={{checked:selected,disabled}} disabled={disabled} onPress={onPress} hitSlop={4}
   style={({pressed})=>[styles.settingChip,{backgroundColor:selected?theme.accent:theme.card,borderColor:selected?theme.accent:theme.controlLine,opacity:disabled?0.45:pressed?0.75:1}]}>

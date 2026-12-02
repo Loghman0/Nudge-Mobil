@@ -9,7 +9,7 @@ const outputs=[
  ['src/lib/discovery/observation-core.ts','src/core/observation-core.ts'],
  ['src/lib/services/comparison-criteria.ts','src/core/comparison-criteria.ts'],
  ['src/lib/services/reminder-local-time.ts','src/core/reminder-local-time.ts'],
- ['data/discovery-preview.json','src/core/questions.json'],
+ ['data/discovery-reminders.json','src/core/questions.json'],
  ['data/discovery-onboarding.json','src/core/onboarding.json'],
 ];
 const root=new URL('../',import.meta.url),webRoot=new URL('../../Web/',import.meta.url);

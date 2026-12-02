@@ -6,72 +6,25 @@
  * 14-day window (each day-part list has 15 entries and the step is coprime with 15).
  * Only English ships today; the shape leaves room for more locales without a migration.
  */
+import {t} from './i18n';
+
 export type DayPart = 'morning' | 'afternoon' | 'evening';
 export type NotificationLocale = 'en';
 
+/** Translation keys, resolved through `t` when a notification is composed. */
 const titles: Record<NotificationLocale, Record<DayPart, readonly string[]>> = {
  en: {
-  morning: [
-   'A tiny question walked in',
-   'Plot twist: you have opinions',
-   'Two minutes, zero homework',
-   'Your future self left a question',
-   'Hot take required',
-   'No wrong answers (mostly)',
-   'Snack-sized self-discovery',
-   'Your gut wants a word',
-   'Pop quiz: you’re the only expert',
-   'Ask yourself, politely',
-   'One question, no audience',
-   'Curiosity, served warm',
-   'A small thought for you',
-   'Your brain called',
-   'Slightly nosy, very friendly',
-  ],
-  afternoon: [
-   'A question with your name',
-   'Coffee break, but make it deep',
-   'Your opinions are showing',
-   'Quick: what do you actually think?',
-   'A gentle interrogation',
-   'This beats scrolling',
-   'Your instincts have notes',
-   'One tap, one tiny revelation',
-   'The question is in',
-   'Self-knowledge, express delivery',
-   'You, but slightly more decoded',
-   'A question, no strings',
-   'Your preferences are calling',
-   'Two truths and a question',
-   'Ask the expert (it’s you)',
-  ],
-  evening: [
-   'One last thought before bed',
-   'Your day, decoded',
-   'A question for the quiet hours',
-   'Pajamas on, curiosity up',
-   'Your evening self has thoughts',
-   'Wind down with a question',
-   'The day’s small mystery',
-   'One question, zero pressure',
-   'Before you scroll away',
-   'A softer kind of quiz',
-   'Your night owl question',
-   'Reflect first, sleep later',
-   'A tiny question tucks you in',
-   'Evening edition: you',
-   'One more thing to wonder about',
-  ],
+  morning: range('notif.morning', 15),
+  afternoon: range('notif.afternoon', 15),
+  evening: range('notif.evening', 15),
  },
 };
 
-export const checkInTitles: readonly string[] = [
- 'Remember that choice?',
- 'How did it go?',
- 'A quick look back',
- 'Your future self is curious',
- 'Outcome check',
-];
+export const checkInTitles: readonly string[] = range('notif.checkin', 5);
+
+function range(prefix: string, count: number): string[] {
+ return Array.from({ length: count }, (_, index) => `${prefix}.${index + 1}`);
+}
 
 export function dayPartAt(date: Date): DayPart {
  const hour = date.getHours();
@@ -110,16 +63,16 @@ export function notificationCopy(
  const part = dayPartAt(at);
  const list = titles[locale][part];
  const start = (localDayNumber(at) * 7 + stableHash(question.id)) % list.length;
- let title = list[start];
- for (let step = 1; step < list.length && recent.includes(title); step += 1) {
-  title = list[(start + step) % list.length];
+ let key = list[start];
+ for (let step = 1; step < list.length && recent.includes(t(key)); step += 1) {
+  key = list[(start + step) % list.length];
  }
- return { title, body: question.prompt };
+ return { title: t(key), body: question.prompt };
 }
 
 /** Check-ins get their own short copy; the decision title stays the body. */
 export function checkInCopy(title: string, at: Date): NotificationCopy {
  const list = checkInTitles;
  const index = localDayNumber(at) % list.length;
- return { title: list[index], body: title };
+ return { title: t(list[index]), body: title };
 }

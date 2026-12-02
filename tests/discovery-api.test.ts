@@ -2,16 +2,18 @@ import {describe,it} from 'node:test';
 import assert from 'node:assert/strict';
 import {DiscoveryApi,DiscoveryApiError,DISCOVERY_MOODS,type DiscoveryProfile,type SaveAnswersInput,type NextQuestionInput} from '../src/discovery-api';
 import {onboardingPool} from '../src/preview';
+import {validateDiscoveryResponse} from '../src/core/validation';
 
 const origin='https://nudge.example';
 const requestId='13c122aa-9e25-4cc3-aa17-2c843ea52acb';
 const answerId='034f01fc-6dc3-4f7d-945b-444276b724e2';
 const q=onboardingPool[0];
+const multiQuestion={...q,id:'native-multi-fixture',format:'multi_choice' as const,multiChoice:{min:1,max:2},allowedResponses:['depends','neither','skip'] as ('depends'|'neither'|'skip')[]};
 const answer={questionId:q.id,questionVersion:q.version,response:{kind:'choice' as const,optionId:q.choices![0].id}};
 const saved={saved:true,generation:4,answerIds:[answerId]};
 function emptyProfile():DiscoveryProfile{return {
  available:true,generation:4,today:'2026-11-08',suppressedQuestionIds:[],capabilities:{writtenAnswers:false,optionalTopics:false},
- answers:[],insights:[],counts:{answers:0,domains:0,confirmed:0},
+ answers:[],insights:[],aiInsights:[],counts:{answers:0,domains:0,confirmed:0},
  settings:{mutedTopics:[],optionalTopics:false,maxDepth:0,writtenAnswers:false,metricsEnabled:false},exposures:[],
 };}
 function json(value:unknown,status=200){return new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});}
@@ -106,7 +108,7 @@ describe('native discovery transport',()=>{
  });
 
  it('surfaces generation conflicts, terms, distress and auth errors without retrying',async()=>{
-  for(const [code,status] of [['changed',409],['needs_terms',403],['support',422],['unauthenticated',401],['rate_limit',429]] as const){
+  for(const [code,status] of [['changed',409],['needs_terms',403],['support',422],['unauthenticated',401],['rate_limit',429],['ai_unavailable',503],['insight_pending',503],['daily_limit',429]] as const){
    let calls=0;
    const api=client(transport(()=>{calls++;return json({error:{code,message:'Review before continuing.'}},status);}));
    await assert.rejects(api.claim({requestId,expectedGeneration:4,answers:[answer]}),expectCode(code,status));assert.equal(calls,1);
@@ -115,12 +117,54 @@ describe('native discovery transport',()=>{
 
  it('does not fabricate success from malformed profiles, questions or save receipts',async()=>{
   const invalidProfiles=[{}, {...emptyProfile(),generation:-1}, {...emptyProfile(),capabilities:null},
-   {...emptyProfile(),answers:[{...answer,id:answerId,question:q,revision:1,active:true,answeredAt:'now',response:{kind:'choice',optionId:'unknown'}}]}];
+   {...emptyProfile(),answers:[{...answer,id:answerId,question:q,revision:1,active:true,answeredAt:'now',response:{kind:'choice',optionId:'unknown'}}]},
+   {...emptyProfile(),aiInsights:[{id:answerId,answerId,questionId:q.id,questionVersion:q.version,answer:{kind:'text',text:'Note'},category:'diagnosis',statement:'A claim',confidence:0.9,state:'inferred',createdAt:'2026-11-30T00:00:00Z'}]},
+   {...emptyProfile(),aiInsights:[{id:answerId,answerId,questionId:q.id,questionVersion:q.version,answer:{kind:'text',text:'Note'},category:'preference',statement:'A claim',confidence:0.2,state:'inferred',createdAt:'2026-11-30T00:00:00Z'}]}];
   for(const value of invalidProfiles)await assert.rejects(client(transport(()=>json(value))).profile(),expectCode('unavailable',503));
   for(const value of [{saved:true}, {saved:false,generation:4}, {...saved,answerIds:['unknown']}])
    await assert.rejects(client(transport(()=>json(value))).claim({requestId,expectedGeneration:4,answers:[answer]}),expectCode('unavailable',503));
   for(const question of [{...q,status:'draft'}, {...q,choices:null}, {...q,allowedResponses:['unknown']}])
    await assert.rejects(client(transport(()=>json({question,reason:'coverage',generation:4}))).next({requestId,expectedGeneration:4}),expectCode('unavailable',503));
+ });
+
+ it('reviews an AI insight with a bounded owner-authenticated patch and rejects invalid corrections locally',async()=>{
+  const id='10000000-0000-4000-8000-000000000004';let calls=0;
+  const api=client(transport((url,init)=>{calls++;assert.equal(url,`${origin}/api/v1/discovery/ai-insights/${id}`);assert.equal(init.method,'PATCH');assert.deepEqual(JSON.parse(String(init.body)),{expectedGeneration:7,action:'correct',statement:'You value steady progress.'});return json({saved:true});}));
+  assert.deepEqual(await api.reviewAiInsight(id,'correct',7,'You value steady progress.'),{saved:true});assert.equal(calls,1);
+  await assert.rejects(api.reviewAiInsight(id,'correct',7,'x'.repeat(241)),expectCode('invalid_request',400));
+  await assert.rejects(api.reviewAiInsight(id,'confirm',7,'ignored' as never),expectCode('invalid_request',400));
+  await assert.rejects(api.reviewAiInsight(id,'unknown' as never,7),expectCode('invalid_request',400));
+  await assert.rejects(api.reviewAiInsight(id,'confirm',Number.NaN),expectCode('invalid_request',400));assert.equal(calls,1);
+ });
+
+ it('accepts and validates saved multi-select question formats in the native profile',async()=>{
+  const response={kind:'multi_choice' as const,optionIds:multiQuestion.choices!.slice(0,2).map(option=>option.id)};
+  const value={...emptyProfile(),answers:[{id:answerId,questionId:multiQuestion.id,questionVersion:multiQuestion.version,question:multiQuestion,response,revision:0,active:true,answeredAt:'2026-11-30T00:00:00Z'}]};
+  assert.deepEqual(await client(transport(()=>json(value))).profile(),value);
+  const invalidValue={...value,answers:[{...value.answers[0],response:{kind:'multi_choice',optionIds:['a','a']}}]};
+  await assert.rejects(client(transport(()=>json(invalidValue))).profile(),expectCode('unavailable',503));
+ });
+
+ it('accepts bounded optional reasoning in saved native answers',async()=>{
+  const scenario={...q,reasoning:{prompt:'What detail mattered most?',maxLength:180}};
+  const response={kind:'choice' as const,optionId:scenario.choices![0].id,reasoning:'The short travel time works for me.'};
+  assert.deepEqual(validateDiscoveryResponse(scenario,response).value,response);
+  assert.ok(validateDiscoveryResponse(scenario,{...response,reasoning:'x'.repeat(181)}).error);
+  const value={...emptyProfile(),answers:[{id:answerId,questionId:scenario.id,questionVersion:scenario.version,question:scenario,response,revision:0,active:true,answeredAt:'2026-11-30T00:00:00Z'}]};
+  assert.deepEqual(await client(transport(()=>json(value))).profile(),value);
+  const invalidValue={...value,answers:[{...value.answers[0],question:{...scenario,reasoning:{prompt:'Explain',maxLength:181}}}]};
+  await assert.rejects(client(transport(()=>json(invalidValue))).profile(),expectCode('unavailable',503));
+ });
+
+ it('routes written answers through a quality review before save and keeps rejected drafts',async()=>{
+  const textQuestion={...q,id:'native-text-fixture',format:'text' as const,textLimit:100};
+  const exact='  i like achiving hard things becuse i proved myself  ';
+  const validated=validateDiscoveryResponse(textQuestion,{kind:'text',text:exact});
+  assert.deepEqual(validated.value,{kind:'text',text:exact});
+  const input:SaveAnswersInput={requestId,expectedGeneration:4,answers:[{questionId:textQuestion.id,questionVersion:textQuestion.version,response:validated.value!}]};
+  const api=client(transport((url,init)=>{assert.ok(url.endsWith('/answer-review'));assert.equal(init.method,'POST');assert.deepEqual(JSON.parse(String(init.body)),input);return json({saved:false,verdict:'clarify',message:'What part of that goal matters most?'});}));
+  const result=await api.reviewAnswer(input);assert.equal(result.saved,false);assert.equal(result.verdict,'clarify');
+  await assert.rejects(api.reviewAnswer({...input,answers:[]}),expectCode('invalid_request',400));
  });
 
  it('handles invalid JSON and unexpected redirect responses safely',async()=>{

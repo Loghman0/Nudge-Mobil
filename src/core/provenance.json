@@ -4,7 +4,7 @@
     {
       "source": "src/lib/discovery/types.ts",
       "target": "src/core/types.ts",
-      "sha256": "3de554c78bce9de3951445702cb6bce8f82b1a3a037305a77d537c5c8056f184"
+      "sha256": "bbc30b5cc3490a8a6fe0f9f7c315cf225f71e3abf4c011815480c5ec6eaf133c"
     },
     {
       "source": "src/lib/discovery/mood.ts",
@@ -14,22 +14,22 @@
     {
       "source": "src/lib/discovery/contracts.ts",
       "target": "src/core/contracts.ts",
-      "sha256": "adffa53ce9337576ff6e847750e7d63a3f4ef37b27f3602681fa6a13ad5c6ab9"
+      "sha256": "211db32e0dce321aaf015146826eea28885147a9d2ecba50d581ab2f79ea7c4b"
     },
     {
       "source": "src/lib/discovery/taxonomy.ts",
       "target": "src/core/taxonomy.ts",
-      "sha256": "d31150df26b914f1f1b9d89d3a7b4833255ba0ff873d254e86523fd90aee4177"
+      "sha256": "c66436ea9214e474fccbd9c52adb455ae3824e927b68acee2572ff8d456cd38d"
     },
     {
       "source": "src/lib/discovery/validation.ts",
       "target": "src/core/validation.ts",
-      "sha256": "c82ccb78cb88b9dd3b32d7a75c8c0ff479cdd4d35b7d4ce4525c5cf36bd36ab9"
+      "sha256": "f9e3707b4a47ee3fc41d765400897032c0a3b2c31658893f85c7485c47f36382"
     },
     {
       "source": "src/lib/discovery/observation-core.ts",
       "target": "src/core/observation-core.ts",
-      "sha256": "31f4100a93e60adc6b2e011ebe4d818ff4ecc3cac89442e9cdf00ee393540aba"
+      "sha256": "d400c81f5d4d8a0d008c48a9d716b15e9402efddf63c8d431cdab5958c9e718d"
     },
     {
       "source": "src/lib/services/comparison-criteria.ts",
@@ -42,9 +42,9 @@
       "sha256": "a8fb683485fc6fa606823ce5180539ec9b201af4c3690238dc8d944da5859867"
     },
     {
-      "source": "data/discovery-preview.json",
+      "source": "data/discovery-reminders.json",
       "target": "src/core/questions.json",
-      "sha256": "ccfe018830f6f9df810b07798bc749801b3ee9c8b0feaa659bd0e8c9733c8070"
+      "sha256": "7341bdc02ae7b85fd67c44322e527f8f8d00657cf7f4cfe8e72a2806ea01f083"
     },
     {
       "source": "data/discovery-onboarding.json",

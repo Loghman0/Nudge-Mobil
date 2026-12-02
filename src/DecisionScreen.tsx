@@ -16,15 +16,19 @@ import {JournalFilters,journalStatusLabel,categoryLabel,type JournalFilterValue}
 import {ReminderSheet} from './components/ReminderSheet';
 import {SavedPriorities} from './components/SavedPriorities';
 import {useNativePushControls} from './use-native-push';
+import {t,useLocale} from './i18n';
+import {formatDate,formatDateTime} from './i18n/format';
 import * as Notifications from 'expo-notifications';
 import type {DiscoveryMood} from './core/types';
+import type {DiscoveryAiInsight} from './core/contracts';
 
 const deviceDrafts=new DecisionDraftRepository(secureStorage);
 export const clearDecisionDeviceDraft=(userId:string)=>deviceDrafts.clear(userId);
 type PendingCreate=PendingDecisionCreate;
 interface Job {run:()=>Promise<unknown>;done:()=>Promise<void>;retrySafe:boolean;label:string}
-export interface DecisionScreenProps {theme:Theme;api:DecisionApi;settingsApi:SettingsApi;userId:string;initialDecisionId?:string;initialMode?:'compare'|'journal';sessionMood?:DiscoveryMood|null;onMoodChange?:(mood:DiscoveryMood|null)=>void;onExit?:()=>void}
-export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,initialMode='compare',sessionMood=null,onMoodChange,onExit}:DecisionScreenProps){
+export interface PersonalReflectionCue {insight:DiscoveryAiInsight;sourceQuestion:string}
+export interface DecisionScreenProps {theme:Theme;api:DecisionApi;settingsApi:SettingsApi;userId:string;personalInsights?:PersonalReflectionCue[];initialDecisionId?:string;initialMode?:'compare'|'journal';sessionMood?:DiscoveryMood|null;onMoodChange?:(mood:DiscoveryMood|null)=>void;onExit?:()=>void}
+export function DecisionScreen({theme,api,settingsApi,userId,personalInsights=[],initialDecisionId,initialMode='compare',sessionMood=null,onMoodChange,onExit}:DecisionScreenProps){
  const [surface,setSurface]=useState<'create'|'journal'|'detail'|'settings'>(initialDecisionId?'detail':initialMode==='journal'?'journal':'create'),[draft,setDraft]=useState<DecisionDraft>(emptyDecisionDraft),[record,setRecord]=useState<DecisionRecord|null>(null);
  const [formStep,setFormStep]=useState<0|1|2|3>(0);
  const [draftError,setDraftError]=useState('');
@@ -34,19 +38,20 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
  const [showReminder,setShowReminder]=useState(false),[checkinMenu,setCheckinMenu]=useState(false),[confirmAbandon,setConfirmAbandon]=useState(false);
  const [checkinAsk,setCheckinAsk]=useState<string|null>(null),[checkinBusy,setCheckinBusy]=useState(false);
  const pushControls=useNativePushControls();
+ useLocale();
  const [showPriority,setShowPriority]=useState(false),[priority,setPriority]=useState('');
  const appliedJournal=useRef<JournalInput>({});
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[retry,setRetry]=useState<Job|null>(null),[needsReload,setNeedsReload]=useState(false),[pending,setPending]=useState<PendingCreate|null>(null),[deviceReady,setDeviceReady]=useState(false);
  const [choice,setChoice]=useState<string|null>(null),[showReflection,setShowReflection]=useState(false),[rating,setRating]=useState<number|null>(null),[notes,setNotes]=useState(''),[followups,setFollowups]=useState<ReflectionInput>({rating:3}),[extra,setExtra]=useState(''),[showExtra,setShowExtra]=useState(false),[confirmClear,setConfirmClear]=useState(false);
  const alive=useRef(true),locked=useRef(false),epoch=useRef(0),currentId=useRef(initialDecisionId??null),scroll=useRef<ScrollViewInstance>(null);
  const draftScope=useRef(deviceDrafts.scope(userId)),draftRef=useRef(draft),stepRef=useRef<0|1|2|3>(0),pendingRef=useRef<PendingCreate|null>(null);
- const report=(reason:unknown)=>{if(alive.current)setError(reason instanceof DecisionApiError?reason.message:reason instanceof Error?reason.message:'Could not finish this step. Try again.');};
+ const report=(reason:unknown)=>{if(alive.current)setError(reason instanceof DecisionApiError?reason.message:reason instanceof Error?reason.message:t('decide.error'));};
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;epoch.current++;};},[]);
  useEffect(()=>{let mounted=true;void draftScope.current.load().then(({pending:saved,working})=>{
   if(!mounted)return;
   if(saved){pendingRef.current=saved;setPending(saved);if(saved.decisionId){currentId.current=saved.decisionId;setSurface('detail');void loadDecision(saved.decisionId);}}
   else if(working){draftRef.current=working.draft;stepRef.current=working.step;setDraft(working.draft);setFormStep(working.step);}
- }).catch(()=>{if(mounted)setError('Could not open secure device storage. Unlock the device and reopen this screen.');}).finally(()=>{if(mounted)setDeviceReady(true);});return()=>{mounted=false;};},[userId]);
+ }).catch(()=>{if(mounted)setError(t('decide.storageError'));}).finally(()=>{if(mounted)setDeviceReady(true);});return()=>{mounted=false;};},[userId]);
  useEffect(()=>{if(initialDecisionId)void loadDecision(initialDecisionId);else if(initialMode==='journal')void loadJournal();},[initialDecisionId,initialMode]);
  useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false});},[surface,record?.id]);
  useEffect(()=>{const back=BackHandler.addEventListener('hardwareBackPress',()=>{
@@ -67,14 +72,14 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
   keepWorkingDraft(draftRef.current,value);
  }
  function keepWorkingDraft(value:DecisionDraft,step:0|1|2|3){
-  void draftScope.current.saveWorking(value,step).then(()=>{if(alive.current)setDraftError('');}).catch(()=>{if(alive.current)setDraftError('Could not keep this draft on the device. Your edits are still on this screen. Check its numbers and retry before leaving.');});
+  void draftScope.current.saveWorking(value,step).then(()=>{if(alive.current)setDraftError('');}).catch(()=>{if(alive.current)setDraftError(t('decide.draftError'));});
  }
  function primaryPress(){
   if(formStep<=1){updateStep(2);return;}
   if(formStep===2){updateStep(3);return;}
   setFormError('');
   try{const input=decisionInput(draftRef.current,randomUUID());void create(input);}
-  catch(reason){setFormError(reason instanceof Error?reason.message:'Review this decision first.');}
+  catch(reason){setFormError(reason instanceof Error?reason.message:t('decide.reviewFirst'));}
  }
  async function loadDecision(id:string){
   const generation=++epoch.current;setLoading(true);setNeedsReload(true);setError('');currentId.current=id;setRecord(previous=>previous?.id===id?previous:null);
@@ -94,7 +99,7 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
  }
  async function perform(job:Job){
   if(locked.current||!alive.current)return;locked.current=true;setBusy(true);setError('');setNotice('');
-  try{await job.run();if(!alive.current)return;setRetry(null);setNeedsReload(false);setNotice(job.label);try{await job.done();}catch{if(alive.current){setNeedsReload(true);setNotice(job.label+' Refresh to load the latest saved details.');}}}
+  try{await job.run();if(!alive.current)return;setRetry(null);setNeedsReload(false);setNotice(job.label);try{await job.done();}catch{if(alive.current){setNeedsReload(true);setNotice(t('decide.savedRefresh',{label:job.label}));}}}
   catch(reason){if(alive.current){report(reason);if(job.retrySafe&&!(reason instanceof DecisionApiError&&[400,403,404,409,413,415,422].includes(reason.status)))setRetry(job);else setNeedsReload(true);}}
   finally{locked.current=false;if(alive.current)setBusy(false);}
  }
@@ -104,16 +109,16 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
   // Freeze/persist before transport so an app restart can retry the original intent.
   let value:PendingCreate;
   try{value=await draftScope.current.begin(input);if(!alive.current)return;pendingRef.current=value;setPending(value);setDraftError('');}
-  catch{report(new Error('Could not protect this comparison on the device. Try again before saving.'));return;}
+  catch{report(new Error(t('decide.protectError')));return;}
   finally{locked.current=false;if(alive.current)setBusy(false);}
   await sendCreate(value!);
  }
  async function sendCreate(value:PendingCreate){
   let savedId:string;
   const scope=draftScope.current;
-  await perform({run:async()=>{const result=await api.create(value.input);savedId=result.decisionId;const receipt={...value,decisionId:savedId};if(alive.current){pendingRef.current=receipt;setPending(receipt);}try{await scope.receipt(value,savedId);}catch{if(alive.current)setNotice('Comparison saved. Its device copy could not be updated; open the saved decision before retrying.');}},done:async()=>{
+  await perform({run:async()=>{const result=await api.create(value.input);savedId=result.decisionId;const receipt={...value,decisionId:savedId};if(alive.current){pendingRef.current=receipt;setPending(receipt);}try{await scope.receipt(value,savedId);}catch{if(alive.current)setNotice(t('decide.receiptError'));}},done:async()=>{
    currentId.current=savedId!;setSurface('detail');const result=await api.get(savedId!);if(!alive.current)return;setRecord(result);setDraft(emptyDecisionDraft());await clearPending();
-  },retrySafe:true,label:'Comparison saved.'});
+  },retrySafe:true,label:t('decide.savedNotice')});
  }
  async function reload(){setRetry(null);setNeedsReload(false);if(surface==='detail'&&currentId.current)await loadDecision(currentId.current);else if(surface==='journal')await loadJournal(page?.pagination.offset??0);}
  const disabled=busy||loading||needsReload||!!retry||!deviceReady;
@@ -130,12 +135,12 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
   };
   const nextStep=withPriority?2:0;
   stepRef.current=nextStep;setFormStep(nextStep);updateDraft(copied);setSurface('create');
-  setNotice(withPriority?'Start with one priority and rate each option on it.':'Review the copied inputs before creating a separate comparison.');
+  setNotice(withPriority?t('decide.copiedPriority'):t('decide.copied'));
   setError('');setNeedsReload(false);
  }
  function applySetting(setting:SavedSetting,generation:number){
   if(locked.current||pendingRef.current)return;
-  try{const next=applyDraftSetting(draftRef.current,setting,generation);updateDraft(next);updateStep(1);setSurface('create');setError('');setNotice('Review the saved setting and your current options before comparing.');}catch(reason){report(reason);}
+  try{const next=applyDraftSetting(draftRef.current,setting,generation);updateDraft(next);updateStep(1);setSurface('create');setError('');setNotice(t('decide.settingApplied'));}catch(reason){report(reason);}
  }
  function applySavedPriority(setting:SavedSetting,generation:number){
   const current=draftRef.current;
@@ -148,9 +153,9 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
   const domain=record?.context.domain,category=SETTING_CATEGORIES.find(item=>item===record?.category);
   if(!domain||!category||!priority.trim())return;
   const goal=priority.trim();
-  await perform({run:()=>settingsApi.rememberPriority(domain,category,goal),done:async()=>{setShowPriority(false);setPriority('');},retrySafe:true,label:'Priority saved in Saved settings.'});
+  await perform({run:()=>settingsApi.rememberPriority(domain,category,goal),done:async()=>{setShowPriority(false);setPriority('');},retrySafe:true,label:t('priority.saved')});
  }
- async function choose(){if(!record||!choice)return;const id=record.id,option=choice,label=record.decision_options.find(item=>item.id===option)?.label??'';await perform({run:()=>api.choose(id,option),done:async()=>{setChoice(null);const result=await api.get(id);if(alive.current){setRecord(result);if(result.status==='decided'&&pushControls&&pushControls.permission!=='granted')setCheckinAsk(label);}},retrySafe:true,label:'Choice saved.'});}
+ async function choose(){if(!record||!choice)return;const id=record.id,option=choice,label=record.decision_options.find(item=>item.id===option)?.label??'';await perform({run:()=>api.choose(id,option),done:async()=>{setChoice(null);const result=await api.get(id);if(alive.current){setRecord(result);if(result.status==='decided'&&pushControls&&pushControls.permission!=='granted')setCheckinAsk(label);}},retrySafe:true,label:t('decide.choiceSaved')});}
  /** The honest moment to offer a check-in: right after a choice is saved. */
  async function enableCheckin(){
   if(!checkinAsk||!record)return;
@@ -159,115 +164,116 @@ export function DecisionScreen({theme,api,settingsApi,userId,initialDecisionId,i
    const zone=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';}catch{return 'UTC';}})();
    await pushControls?.enable({timeZone:zone,quietStart:0,quietEnd:0},true);
    const os=await Notifications.getPermissionsAsync();
-   if(os.status!=='granted'){setError('Phone notifications are off. Turn them on in Android settings and Nudge can check in tomorrow.');return;}
+   if(os.status!=='granted'){setError(t('checkin.notificationsOff'));return;}
    await api.reminder(id,{enabled:true,dueAt:new Date(Date.now()+86400000).toISOString()});
    const result=await api.get(id);
-   if(alive.current){setRecord(result);setNotice('Nudge will check in tomorrow.');}
+   if(alive.current){setRecord(result);setNotice(t('checkin.tomorrowNotice'));}
   }catch(reason){report(reason);}
   finally{if(alive.current){setCheckinBusy(false);setCheckinAsk(null);}}
  }
- async function reflect(){if(!record||rating===null)return;const id=record.id,input={...followups,rating,notes};await perform({run:()=>api.reflect(id,input),done:async()=>{setShowReflection(false);const result=await api.get(id);if(alive.current)setRecord(result);},retrySafe:true,label:'Reflection saved.'});}
- async function scheduleAt(dueAt:string|null){if(!record)return;const id=record.id,input={enabled:dueAt!==null,dueAt};setShowReminder(false);await perform({run:()=>api.reminder(id,input),done:async()=>{const result=await api.get(id);if(alive.current)setRecord(result);},retrySafe:false,label:dueAt===null?'Check-in turned off.':'Check-in scheduled.'});}
+ async function reflect(){if(!record||rating===null)return;const id=record.id,input={...followups,rating,notes};await perform({run:()=>api.reflect(id,input),done:async()=>{setShowReflection(false);const result=await api.get(id);if(alive.current)setRecord(result);},retrySafe:true,label:t('reflection.saved')});}
+ async function scheduleAt(dueAt:string|null){if(!record)return;const id=record.id,input={enabled:dueAt!==null,dueAt};setShowReminder(false);await perform({run:()=>api.reminder(id,input),done:async()=>{const result=await api.get(id);if(alive.current)setRecord(result);},retrySafe:false,label:dueAt===null?t('checkin.offNotice'):t('checkin.scheduledNotice')});}
  async function schedule(days:number|null){await scheduleAt(days===null?null:new Date(Date.now()+days*86400000).toISOString());}
- async function abandon(){if(!record||record.status!=='open')return;const id=record.id;setConfirmAbandon(false);await perform({run:()=>api.abandon(id),done:async()=>{const result=await api.get(id);if(alive.current){setRecord(result);setMoreActions(false);}},retrySafe:false,label:'Decision set aside.'});}
- async function refreshComparison(){if(!record)return;const id=record.id,revision=record.comparison_revision,extraLabel=showExtra?extra.trim():undefined;await perform({run:()=>api.refresh(id,revision,extraLabel),done:async()=>{const result=await api.get(id);if(alive.current){setRecord(result);setShowExtra(false);setExtra('');}},retrySafe:false,label:'Comparison refreshed.'});}
+ async function abandon(){if(!record||record.status!=='open')return;const id=record.id;setConfirmAbandon(false);await perform({run:()=>api.abandon(id),done:async()=>{const result=await api.get(id);if(alive.current){setRecord(result);setMoreActions(false);}},retrySafe:false,label:t('decide.abandoned')});}
+ async function refreshComparison(){if(!record)return;const id=record.id,revision=record.comparison_revision,extraLabel=showExtra?extra.trim():undefined;await perform({run:()=>api.refresh(id,revision,extraLabel),done:async()=>{const result=await api.get(id);if(alive.current){setRecord(result);setShowExtra(false);setExtra('');}},retrySafe:false,label:t('decide.refreshed')});}
  const savedPriorities=!!draft.domain.trim()&&!draft.goal.trim()&&!draft.appliedSetting&&<SavedPriorities api={settingsApi} domain={draft.domain} category={draft.category} theme={theme} disabled={disabled} onApply={applySavedPriority}/>;
  const showDecision=useSkeleton((loading&&!(surface==='journal'&&page))||!deviceReady),showSaving=useSkeleton(busy&&!!pending);
  const header=<View style={ui.stack}>
-  {busy&&surface!=='create'&&<Copy theme={theme} live>Saving changes…</Copy>}
+  {busy&&surface!=='create'&&<Copy theme={theme} live>{t('decide.saving')}</Copy>}
   {!!notice&&<StatusBanner theme={theme}>{notice}</StatusBanner>}
-  {!!draftError&&surface==='create'&&!pending&&<Card theme={theme}><Copy theme={theme} live>{draftError}</Copy><Action label="Retry keeping this device draft" theme={theme} disabled={busy||!deviceReady} onPress={()=>keepWorkingDraft(draftRef.current,stepRef.current)}/></Card>}
-  {!!error&&<Card theme={theme}><StatusBanner theme={theme} tone="danger">{error}</StatusBanner>{retry&&<Action label="Retry the same change" theme={theme} primary disabled={busy||loading} onPress={()=>void perform(retry)}/>}<Action label="Reload saved details" theme={theme} disabled={busy||loading} onPress={()=>void reload()}/></Card>}
-  {needsReload&&!error&&<Action label="Refresh saved details" theme={theme} disabled={busy||loading} onPress={()=>void reload()}/>}
+  {!!draftError&&surface==='create'&&!pending&&<Card theme={theme}><Copy theme={theme} live>{draftError}</Copy><Action label={t('decide.retryDraft')} theme={theme} disabled={busy||!deviceReady} onPress={()=>keepWorkingDraft(draftRef.current,stepRef.current)}/></Card>}
+  {!!error&&<Card theme={theme}><StatusBanner theme={theme} tone="danger">{error}</StatusBanner>{retry&&<Action label={t('decide.retrySame')} theme={theme} primary disabled={busy||loading} onPress={()=>void perform(retry)}/>}<Action label={t('decide.reload')} theme={theme} disabled={busy||loading} onPress={()=>void reload()}/></Card>}
+  {needsReload&&!error&&<Action label={t('decide.refresh')} theme={theme} disabled={busy||loading} onPress={()=>void reload()}/>}
   {showDecision&&surface!=='journal'&&(surface==='create'?<FormSkeleton theme={theme}/>:<RowsSkeleton theme={theme} count={5}/>)}
  </View>;
- const barTitle=surface==='journal'?'Journal':surface==='detail'?'Decision':surface==='settings'?'Saved settings':'Decide';
- const barActions:readonly TopBarAction[]=surface==='journal'?[{icon:'search-outline',label:'Search journal',active:searchOpen,disabled:busy||loading,onPress:()=>setSearchOpen(open=>!open)},{icon:'funnel-outline',label:'Filter journal',active:!!filter||!!category,disabled:busy||loading,onPress:()=>setFilters(true)}]:surface==='create'?[{icon:'bookmark-outline',label:'Saved settings',disabled:busy||!deviceReady||!!pending,onPress:()=>setSurface('settings')}]:[];
+ const barTitle=surface==='journal'?t('decide.title.journal'):surface==='detail'?t('decide.title.detail'):surface==='settings'?t('decide.title.settings'):t('decide.title.create');
+ const barActions:readonly TopBarAction[]=surface==='journal'?[{icon:'search-outline',label:t('decide.search'),active:searchOpen,disabled:busy||loading,onPress:()=>setSearchOpen(open=>!open)},{icon:'funnel-outline',label:t('decide.filter'),active:!!filter||!!category,disabled:busy||loading,onPress:()=>setFilters(true)}]:surface==='create'?[{icon:'bookmark-outline',label:t('decide.savedSettings'),disabled:busy||!deviceReady||!!pending,onPress:()=>setSurface('settings')}]:[];
  if(surface==='settings')return <View style={{flex:1}}><TopBar theme={theme} title={barTitle} onBack={()=>setSurface('create')}/><SettingsTools theme={theme} api={settingsApi} onApply={applySetting} onBack={()=>setSurface('create')}/></View>;
  return <View style={{flex:1}}>
   <TopBar theme={theme} title={barTitle} onBack={surface==='detail'?()=>{setSurface('journal');void loadJournal();}:undefined} actions={barActions}/>
-  {surface==='journal'?<FlatList data={page?.decisions??[]} keyExtractor={item=>item.id} refreshing={loading&&!showDecision} onRefresh={()=>{if(!busy&&!loading)void loadJournal(0,appliedJournal.current,true);}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}
-   ListHeaderComponent={<View style={ui.stack}>{header}{searchOpen&&<View style={styles.searchRow}><View style={styles.searchField}><DecisionField hideLabel autoFocus returnKeyType="search" label="Search journal" placeholder="Search your decisions" value={query} onChange={setQuery} onSubmitEditing={()=>applyJournal({status:filter,category})} theme={theme} maxLength={120}/></View><IconButton icon="search" label="Search journal" theme={theme} disabled={busy||loading} onPress={()=>applyJournal({status:filter,category})}/></View>}{!!(filter||category)&&<Copy theme={theme} kind="muted">{[filter?journalStatusLabel[filter]:null,category?categoryLabel(category):null].filter(Boolean).join(' · ')}</Copy>}</View>}
-   ListEmptyComponent={showDecision?<RowsSkeleton theme={theme} count={5}/>:!loading&&!error?<Card theme={theme}><Copy theme={theme} kind="title">{appliedJournal.current.query||filter||category?'No matches':'No decisions yet'}</Copy>{appliedJournal.current.query||filter||category?<Action label="Clear filters" theme={theme} primary onPress={clearJournalFilters}/>:<Action label="Start a comparison" theme={theme} primary onPress={()=>setSurface('create')}/>}</Card>:undefined}
-   renderItem={({item})=><NavigationRow label={item.question} theme={theme} disabled={busy||loading} onPress={()=>openRecord(item.id)}><View style={styles.entryMeta}><StatusDot tone={journalTone[item.status]} theme={theme}/><Copy theme={theme} kind="caption">{new Date(item.created_at).toLocaleDateString()} · {journalStatusLabel[item.status]}</Copy></View></NavigationRow>}
-   ListFooterComponent={page&&(page.pagination.offset>0||page.pagination.nextOffset!==null)?<View style={ui.stack}><Copy theme={theme} kind="caption">Showing {page.pagination.offset+1}–{page.pagination.offset+page.decisions.length} of {page.pagination.total}</Copy><View style={ui.row}>{page.pagination.offset>0&&<Action label="Previous" theme={theme} disabled={loading} onPress={()=>void loadJournal(Math.max(0,page.pagination.offset-page.pagination.limit))}/>}{page.pagination.nextOffset!==null&&<Action label="More" theme={theme} disabled={loading} onPress={()=>void loadJournal(page.pagination.nextOffset!)}/>}</View></View>:undefined}/>
-  :<ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+  {surface==='journal'?<FlatList data={page?.decisions??[]} keyExtractor={item=>item.id} refreshing={loading&&!showDecision} onRefresh={()=>{if(!busy&&!loading)void loadJournal(0,appliedJournal.current,true);}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[ui.pageScroll,ui.pageContent]}
+   ListHeaderComponent={<View style={ui.stack}>{header}{searchOpen&&<View style={styles.searchRow}><View style={styles.searchField}><DecisionField hideLabel autoFocus returnKeyType="search" label={t('decide.search')} placeholder={t('decide.searchPlaceholder')} value={query} onChange={setQuery} onSubmitEditing={()=>applyJournal({status:filter,category})} theme={theme} maxLength={120}/></View><IconButton icon="search" label={t('decide.search')} theme={theme} disabled={busy||loading} onPress={()=>applyJournal({status:filter,category})}/></View>}{!!(filter||category)&&<Copy theme={theme} kind="muted">{[filter?t(journalStatusLabel[filter]):null,category?categoryLabel(category):null].filter(Boolean).join(' · ')}</Copy>}</View>}
+   ListEmptyComponent={showDecision?<RowsSkeleton theme={theme} count={5}/>:!loading&&!error?<Card theme={theme}><Copy theme={theme} kind="title">{appliedJournal.current.query||filter||category?t('decide.noMatches'):t('decide.empty')}</Copy>{appliedJournal.current.query||filter||category?<Action label={t('decide.clearFilters')} theme={theme} primary onPress={clearJournalFilters}/>:<Action label={t('decide.start')} theme={theme} primary onPress={()=>setSurface('create')}/>}</Card>:undefined}
+   renderItem={({item})=><NavigationRow label={item.question} theme={theme} disabled={busy||loading} onPress={()=>openRecord(item.id)}><View style={styles.entryMeta}><StatusDot tone={journalTone[item.status]} theme={theme}/><Copy theme={theme} kind="caption">{formatDate(item.created_at)} · {t(journalStatusLabel[item.status])}</Copy></View></NavigationRow>}
+   ListFooterComponent={page&&(page.pagination.offset>0||page.pagination.nextOffset!==null)?<View style={ui.stack}><Copy theme={theme} kind="caption">{t('decide.showing',{from:page.pagination.offset+1,to:page.pagination.offset+page.decisions.length,total:page.pagination.total})}</Copy><View style={ui.row}>{page.pagination.offset>0&&<Action label={t('common.previous')} theme={theme} disabled={loading} onPress={()=>void loadJournal(Math.max(0,page.pagination.offset-page.pagination.limit))}/>}{page.pagination.nextOffset!==null&&<Action label={t('common.next')} theme={theme} disabled={loading} onPress={()=>void loadJournal(page.pagination.nextOffset!)}/>}</View></View>:undefined}/>
+  :<ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[ui.pageScroll,ui.pageContent]}>
    {header}
-   {surface==='create'&&pending?showSaving?<FormSkeleton theme={theme} fields={2}/>:<Card theme={theme}><Copy theme={theme} kind="title">{pending.decisionId?'Your comparison was saved.':'Finish this comparison?'}</Copy><Copy theme={theme}>{pending.input.options.join(' · ')}</Copy><Copy theme={theme} kind="muted">{pending.decisionId?'Open the saved comparison to continue.':needsReload?'These inputs need review. Clear the device draft and review a new comparison. A saved comparison remains in your journal.':'A previous save may have reached your account. Retry the same inputs to avoid creating a duplicate.'}</Copy><Action label={pending.decisionId?'Open saved comparison':'Retry this exact comparison'} theme={theme} primary disabled={busy||loading||!deviceReady||needsReload&&!pending.decisionId} onPress={()=>pending.decisionId?openRecord(pending.decisionId):void sendCreate(pending)}/><Action label="Discard this device draft" theme={theme} disabled={busy||loading} onPress={()=>setConfirmClear(true)}/>{confirmClear&&<><Copy theme={theme}>This clears only the device draft. A comparison already saved to your account stays in your journal.</Copy><Action label="Clear device draft" theme={theme} disabled={busy} onPress={()=>void clearPending().then(()=>{setNeedsReload(false);setRetry(null);setError('');}).catch(report)}/><Action label="Keep this draft" theme={theme} disabled={busy} onPress={()=>setConfirmClear(false)}/></>}</Card>:surface==='create'&&!showDecision&&<FadeIn><DecisionForm theme={theme} api={api} savedPriorities={savedPriorities} draft={draft} sessionMood={sessionMood} onMoodChange={onMoodChange} step={formStep} onStepChange={updateStep} onChange={updateDraft} onCreate={input=>void create(input)} disabled={disabled} error={formError} pinned onStageChange={()=>scroll.current?.scrollTo({y:0,animated:false})}/></FadeIn>}
+   {surface==='create'&&pending?showSaving?<FormSkeleton theme={theme} fields={2}/>:<Card theme={theme}><Copy theme={theme} kind="title">{pending.decisionId?t('decide.savedTitle'):t('decide.unsavedTitle')}</Copy><Copy theme={theme}>{pending.input.options.join(' · ')}</Copy><Copy theme={theme} kind="muted">{pending.decisionId?t('decide.savedBody'):needsReload?t('decide.reviewBody'):t('decide.retryBody')}</Copy><Action label={pending.decisionId?t('decide.openSaved'):t('decide.retryExact')} theme={theme} primary disabled={busy||loading||!deviceReady||needsReload&&!pending.decisionId} onPress={()=>pending.decisionId?openRecord(pending.decisionId):void sendCreate(pending)}/><Action label={t('decide.discardDraft')} theme={theme} disabled={busy||loading} onPress={()=>setConfirmClear(true)}/>{confirmClear&&<><Copy theme={theme}>{t('decide.discardBody')}</Copy><Action label={t('decide.clearDraft')} theme={theme} disabled={busy} onPress={()=>void clearPending().then(()=>{setNeedsReload(false);setRetry(null);setError('');}).catch(report)}/><Action label={t('decide.keepDraft')} theme={theme} disabled={busy} onPress={()=>setConfirmClear(false)}/></>}</Card>:surface==='create'&&!showDecision&&<FadeIn>{personalInsights.length>0&&<Card theme={theme}><Copy theme={theme} kind="title">{t('decide.notes.title')}</Copy><Copy theme={theme} kind="muted">{t('decide.notes.body')}</Copy>{personalInsights.slice(0,3).map(item=><View key={item.insight.id} style={ui.smallStack}><Copy theme={theme}>{item.insight.statement}</Copy><Copy theme={theme} kind="caption">{t('decide.notes.from',{question:item.sourceQuestion})}</Copy></View>)}</Card>}<DecisionForm theme={theme} api={api} savedPriorities={savedPriorities} draft={draft} sessionMood={sessionMood} onMoodChange={onMoodChange} step={formStep} onStepChange={updateStep} onChange={updateDraft} onCreate={input=>void create(input)} disabled={disabled} error={formError} pinned onStageChange={()=>scroll.current?.scrollTo({y:0,animated:false})}/></FadeIn>}
    {surface==='detail'&&record&&<>
     <Copy theme={theme} kind="hero">{record.question}</Copy>
-    <Copy theme={theme} kind="muted">{record.context.domain??record.category}{record.context.goal?' · '+record.context.goal:''}</Copy>
-    {record.status==='abandoned'&&<Copy theme={theme}>Set aside in your journal.</Copy>}
+    <Copy theme={theme} kind="muted">{record.context.domain??t(`cat.${record.category}`)}{record.context.goal?' · '+record.context.goal:''}</Copy>
+    {record.status==='abandoned'&&<Copy theme={theme}>{t('decide.setAside')}</Copy>}
     <DecisionEvidence theme={theme} record={record} disabled={disabled||!!pending} onRefresh={()=>void refreshComparison()} onCopy={()=>copyRecord()} onPrioritize={()=>copyRecord(true)}/>
-    <Copy theme={theme} kind="title">Options</Copy>
-    {record.decision_options.map(option=><View key={option.id} style={ui.smallStack}>{record.status==='open'?<Choice label={option.label} theme={theme} selected={choice===option.id} disabled={disabled} onPress={()=>setChoice(option.id)}/>:<><Copy theme={theme} kind="title">{option.label}</Copy>{record.selected_option_id===option.id&&<Copy theme={theme}>Your saved choice</Copy>}</>}{!!record.context.optionDetails?.[option.label]&&<Copy theme={theme} kind="muted">{record.context.optionDetails[option.label]}</Copy>}</View>)}
-    {choice&&<Card theme={theme}><Copy theme={theme}>Save {record.decision_options.find(o=>o.id===choice)?.label} as your choice?</Copy><Action label="Save my choice" theme={theme} primary disabled={disabled} onPress={()=>void choose()}/><Action label="Keep deciding" theme={theme} disabled={disabled} onPress={()=>setChoice(null)}/></Card>}
+    <Copy theme={theme} kind="title">{t('decide.options')}</Copy>
+    {record.decision_options.map(option=><View key={option.id} style={ui.smallStack}>{record.status==='open'?<Choice label={option.label} theme={theme} selected={choice===option.id} disabled={disabled} onPress={()=>setChoice(option.id)}/>:<><Copy theme={theme} kind="title">{option.label}</Copy>{record.selected_option_id===option.id&&<Copy theme={theme}>{t('decide.yourChoice')}</Copy>}</>}{!!record.context.optionDetails?.[option.label]&&<Copy theme={theme} kind="muted">{record.context.optionDetails[option.label]}</Copy>}</View>)}
+    {choice&&<Card theme={theme}><Copy theme={theme}>{t('decide.saveChoice',{label:record.decision_options.find(o=>o.id===choice)?.label??''})}</Copy><Action label={t('decide.saveMyChoice')} theme={theme} primary disabled={disabled} onPress={()=>void choose()}/><Action label={t('decide.keepDeciding')} theme={theme} disabled={disabled} onPress={()=>setChoice(null)}/></Card>}
     {(record.status==='decided'||record.status==='reflected')&&!!record.context.domain&&SETTING_CATEGORIES.some(category=>category===record.category)&&
      (showPriority?<Card theme={theme}>
-      <DecisionField label="What mattered in this choice?" placeholder="A short commute on weekdays" value={priority} onChange={setPriority} theme={theme} maxLength={80} disabled={disabled}/>
-      <Copy theme={theme} kind="muted">You can reuse this priority for {record.context.domain} decisions.</Copy>
-      <Action label="Save priority" theme={theme} primary disabled={disabled||!priority.trim()} onPress={()=>void rememberPriority()}/>
-      <Action label="Cancel" theme={theme} disabled={disabled} onPress={()=>setShowPriority(false)}/>
-     </Card>:<ListRow icon="bookmark-outline" label="Remember what mattered" description="Reuse this priority next time" theme={theme} divider disabled={disabled} onPress={()=>{setPriority(record.context.goal?.length&&record.context.goal.length<=80?record.context.goal:'');setShowPriority(true);}}/>)}
-    {record.status==='decided'&&<Card theme={theme}><Action label={showReflection?'Cancel reflection':'Reflect on this choice'} theme={theme} primary disabled={disabled} onPress={()=>{setShowReflection(!showReflection);setRating(null);setNotes('');setFollowups({rating:3});}}/>
-     {showReflection&&<View style={ui.stack}><Copy theme={theme} kind="title">How did it go?</Copy><View style={ui.row}>{[1,2,3,4,5].map(value=><Action key={value} label={String(value)} hint={`${value} out of 5`} theme={theme} selected={rating===value} disabled={disabled} onPress={()=>setRating(value)}/>)}</View><Copy theme={theme} kind="muted">1: went poorly · 5: went well</Copy>{(['wouldRepeat','hasRegrets','wouldRecommend','wouldChooseAgain'] as const).map(key=><View key={key} style={ui.smallStack}><Copy theme={theme}>{{wouldRepeat:'Would you repeat it?',hasRegrets:'Any regrets?',wouldRecommend:'Recommend it?',wouldChooseAgain:'Choose it again?'}[key]}</Copy><View style={ui.row}>{([true,false,null] as const).map(value=><Action key={String(value)} label={value===null?'Skip':value?'Yes':'No'} theme={theme} selected={(followups[key]??null)===value} disabled={disabled} onPress={()=>setFollowups({...followups,[key]:value})}/>)}</View></View>)}<DecisionField label="Reflection notes (optional)" value={notes} onChange={setNotes} theme={theme} maxLength={500} multiline/><Action label="Save reflection" theme={theme} primary disabled={disabled||rating===null} onPress={()=>void reflect()}/></View>}
+      <DecisionField label={t('priority.whatMattered')} placeholder={t('priority.placeholder')} value={priority} onChange={setPriority} theme={theme} maxLength={80} disabled={disabled}/>
+      <Copy theme={theme} kind="muted">{t('priority.reuse',{domain:record.context.domain})}</Copy>
+      <Action label={t('priority.save')} theme={theme} primary disabled={disabled||!priority.trim()} onPress={()=>void rememberPriority()}/>
+      <Action label={t('priority.cancel')} theme={theme} disabled={disabled} onPress={()=>setShowPriority(false)}/>
+     </Card>:<ListRow icon="bookmark-outline" label={t('priority.remember')} description={t('priority.rememberDesc')} theme={theme} divider disabled={disabled} onPress={()=>{setPriority(record.context.goal?.length&&record.context.goal.length<=80?record.context.goal:'');setShowPriority(true);}}/>)}
+    {record.status==='decided'&&<Card theme={theme}><Action label={showReflection?t('reflection.cancel'):t('reflection.start')} theme={theme} primary disabled={disabled} onPress={()=>{setShowReflection(!showReflection);setRating(null);setNotes('');setFollowups({rating:3});}}/>
+     {showReflection&&<View style={ui.stack}><Copy theme={theme} kind="title">{t('reflection.title')}</Copy>{personalInsights.length>0&&<View style={ui.smallStack}><Copy theme={theme} kind="caption">{t('reflection.notes.prompts')}</Copy>{personalInsights.slice(0,3).map(item=><Card key={item.insight.id} theme={theme}><Copy theme={theme}>{item.insight.statement}</Copy><Copy theme={theme} kind="muted">{t('decide.notes.from',{question:item.sourceQuestion})}</Copy><Copy theme={theme} kind="caption">{t('reflection.notes.prompt')}</Copy></Card>)}</View>}<View style={ui.row}>{[1,2,3,4,5].map(value=><Action key={value} label={String(value)} hint={t('reflection.outOf',{value})} theme={theme} selected={rating===value} disabled={disabled} onPress={()=>setRating(value)}/>)}</View><Copy theme={theme} kind="muted">{t('reflection.scale')}</Copy>{(['wouldRepeat','hasRegrets','wouldRecommend','wouldChooseAgain'] as const).map(key=><View key={key} style={ui.smallStack}><Copy theme={theme}>{t(`reflection.${key}`)}</Copy><View style={ui.row}>{([true,false,null] as const).map(value=><Action key={String(value)} label={value===null?t('reflection.skip'):value?t('reflection.yes'):t('reflection.no')} theme={theme} selected={(followups[key]??null)===value} disabled={disabled} onPress={()=>setFollowups({...followups,[key]:value})}/>)}</View></View>)}<DecisionField label={t('reflection.notes')} value={notes} onChange={setNotes} theme={theme} maxLength={500} multiline/><Action label={t('reflection.save')} theme={theme} primary disabled={disabled||rating===null} onPress={()=>void reflect()}/></View>}
     </Card>}
     {record.status==='decided'&&<Card theme={theme} style={{paddingVertical:4,gap:0}}>
-     <ListRow icon="alarm-outline" label="Check-in" description={record.reminder_enabled&&record.reflection_due_at?'Scheduled for '+new Date(record.reflection_due_at).toLocaleString():'No check-in scheduled'} dot={record.reminder_enabled?'due':undefined} theme={theme} disabled={disabled} onPress={()=>setCheckinMenu(true)}/>
+     <ListRow icon="alarm-outline" label={t('checkin.title')} description={record.reminder_enabled&&record.reflection_due_at?t('checkin.scheduled',{date:formatDateTime(record.reflection_due_at)}):t('checkin.none')} dot={record.reminder_enabled?'due':undefined} theme={theme} disabled={disabled} onPress={()=>setCheckinMenu(true)}/>
     </Card>}
-    <ListRow icon="ellipsis-horizontal-circle-outline" label="More actions" description="Refresh, copy or set aside" theme={theme} disabled={busy} onPress={()=>setMoreActions(true)}/>
-    {record.decision_reflections.map((reflection,index)=><Card key={index} theme={theme}><Copy theme={theme} kind="title">Your reflection</Copy><Copy theme={theme}>{reflection.rating} / 5</Copy>{!!reflection.notes&&<Copy theme={theme}>{reflection.notes}</Copy>}</Card>)}
+    <ListRow icon="ellipsis-horizontal-circle-outline" label={t('decide.moreActions')} description={t('decide.moreDesc')} theme={theme} disabled={busy} onPress={()=>setMoreActions(true)}/>
+    {record.decision_reflections.map((reflection,index)=><Card key={index} theme={theme}><Copy theme={theme} kind="title">{t('reflection.yourReflection')}</Copy><Copy theme={theme}>{t('reflection.outOfFive',{rating:reflection.rating})}</Copy>{!!reflection.notes&&<Copy theme={theme}>{reflection.notes}</Copy>}</Card>)}
    </>}
-   {surface==='detail'&&!record&&!loading&&<Action label="Open your journal" theme={theme} primary onPress={()=>{setSurface('journal');void loadJournal();}}/>}
+   {surface==='detail'&&!record&&!loading&&<Action label={t('decide.openJournal')} theme={theme} primary onPress={()=>{setSurface('journal');void loadJournal();}}/>}
   </ScrollView>}
-  {surface==='create'&&!pending&&<View style={[styles.footer,{backgroundColor:theme.surface,borderColor:theme.line}]}>
-   <View style={styles.footerContent}>
-    <Action label={formStep===3?'Compare options':'Continue'} theme={theme} primary disabled={disabled||(formStep<=1&&draft.options.filter(option=>option.trim()).length<2)} onPress={primaryPress}/>
+  {surface==='create'&&!pending&&<View style={[ui.pageFooter,{backgroundColor:theme.surface,borderColor:theme.line}]}>
+   <View style={ui.pageFooterContent}>
+    <Action label={formStep===3?t('decide.compareOptions'):t('act.continue')} theme={theme} primary disabled={disabled||(formStep<=1&&draft.options.filter(option=>option.trim()).length<2)} onPress={primaryPress}/>
    </View>
   </View>}
   <JournalFilters visible={filters} theme={theme} value={{status:filter,category}} disabled={busy||loading} onClose={()=>setFilters(false)} onApply={applyJournal}/>
   <ReminderSheet visible={showReminder} dueAt={record?.reflection_due_at??null} theme={theme} busy={busy} onClose={()=>setShowReminder(false)} onSave={dueAt=>void scheduleAt(dueAt)}/>
 
-  <ActionMenu visible={confirmAbandon} title="Set this decision aside?" theme={theme} onClose={()=>{if(!busy)setConfirmAbandon(false);}}><Copy theme={theme}>Keep it in your journal without choosing an option.</Copy><Action label="Let it go" theme={theme} primary busy={busy} onPress={()=>void abandon()}/><Action label="Keep deciding" theme={theme} disabled={busy} onPress={()=>setConfirmAbandon(false)}/></ActionMenu>
-  <ActionMenu visible={moreActions} title="Decision actions" theme={theme} onClose={()=>{if(!busy){setMoreActions(false);setShowExtra(false);}}} footer={<Action label="Done" theme={theme} variant="quiet" disabled={busy} onPress={()=>{setMoreActions(false);setShowExtra(false);}}/>}>
+  <ActionMenu visible={confirmAbandon} title={t('decide.abandonTitle')} theme={theme} onClose={()=>{if(!busy)setConfirmAbandon(false);}}><Copy theme={theme}>{t('decide.abandonBody')}</Copy><Action label={t('decide.letGo')} theme={theme} primary busy={busy} onPress={()=>void abandon()}/><Action label={t('decide.keepDeciding')} theme={theme} disabled={busy} onPress={()=>setConfirmAbandon(false)}/></ActionMenu>
+  <ActionMenu visible={moreActions} title={t('decide.actionsTitle')} theme={theme} onClose={()=>{if(!busy){setMoreActions(false);setShowExtra(false);}}} footer={<Action label={t('common.done')} theme={theme} variant="quiet" disabled={busy} onPress={()=>{setMoreActions(false);setShowExtra(false);}}/>}>
    {record?.status==='open'&&<>
-    <ListRow icon="refresh-outline" label="Refresh comparison" description="Use what you know today" theme={theme} divider disabled={disabled} onPress={()=>{setMoreActions(false);void refreshComparison();}}/>
-    {record.decision_options.length<8&&<ListRow icon="add-circle-outline" label={showExtra?'Hide extra option':'Compare one more option'} theme={theme} divider disabled={disabled} onPress={()=>setShowExtra(!showExtra)}/>}
-    {showExtra&&<View style={ui.smallStack}><DecisionField label="Extra option" value={extra} onChange={setExtra} theme={theme} maxLength={80}/><Action label="Add and refresh" theme={theme} primary disabled={disabled||!extra.trim()} onPress={()=>{setMoreActions(false);setShowExtra(false);void refreshComparison();}}/></View>}
+    <ListRow icon="refresh-outline" label={t('decide.refreshComparison')} description={t('decide.refreshDesc')} theme={theme} divider disabled={disabled} onPress={()=>{setMoreActions(false);void refreshComparison();}}/>
+    {record.decision_options.length<8&&<ListRow icon="add-circle-outline" label={showExtra?t('decide.hideExtra'):t('decide.compareOneMore')} theme={theme} divider disabled={disabled} onPress={()=>setShowExtra(!showExtra)}/>}
+    {showExtra&&<View style={ui.smallStack}><DecisionField label={t('decide.extraOption')} value={extra} onChange={setExtra} theme={theme} maxLength={80}/><Action label={t('decide.addAndRefresh')} theme={theme} primary disabled={disabled||!extra.trim()} onPress={()=>{setMoreActions(false);setShowExtra(false);void refreshComparison();}}/></View>}
    </>}
-   <ListRow icon="copy-outline" label="Copy comparison" description="Review the same inputs again" theme={theme} divider disabled={disabled||!!pending} onPress={()=>{setMoreActions(false);copyRecord();}}/>
-   {record?.status==='open'&&<ListRow icon="arrow-undo-outline" label="Let it go" description="Keep it without choosing" theme={theme} divider tone="danger" disabled={disabled} onPress={()=>{setMoreActions(false);setConfirmAbandon(true);}}/>}
-   <ListRow icon="albums-outline" label="Back to journal" theme={theme} disabled={busy} onPress={()=>{setMoreActions(false);setSurface('journal');void loadJournal();}}/>
+   <ListRow icon="copy-outline" label={t('decide.copyComparison')} description={t('decide.copyDesc')} theme={theme} divider disabled={disabled||!!pending} onPress={()=>{setMoreActions(false);copyRecord();}}/>
+   {record?.status==='open'&&<ListRow icon="arrow-undo-outline" label={t('decide.letGo')} description={t('decide.letGoDesc')} theme={theme} divider tone="danger" disabled={disabled} onPress={()=>{setMoreActions(false);setConfirmAbandon(true);}}/>}
+   <ListRow icon="albums-outline" label={t('decide.backToJournal')} theme={theme} disabled={busy} onPress={()=>{setMoreActions(false);setSurface('journal');void loadJournal();}}/>
   </ActionMenu>
-  <ActionMenu visible={checkinMenu} title="Check-in" theme={theme} onClose={()=>setCheckinMenu(false)}>
-   <Copy theme={theme} kind="muted">{record?.reminder_enabled&&record.reflection_due_at?'Scheduled for '+new Date(record.reflection_due_at).toLocaleString():'No check-in scheduled.'}</Copy>
-   <ListRow icon="sunny-outline" label="Tomorrow" theme={theme} divider disabled={disabled} onPress={()=>{setCheckinMenu(false);void schedule(1);}}/>
-   <ListRow icon="calendar-outline" label="Next week" theme={theme} divider disabled={disabled} onPress={()=>{setCheckinMenu(false);void schedule(7);}}/>
-   <ListRow icon="time-outline" label="Pick a date" theme={theme} divider disabled={disabled} onPress={()=>{setCheckinMenu(false);setShowReminder(true);}}/>
-   {record?.reminder_enabled&&<ListRow icon="notifications-off-outline" label="Turn off" theme={theme} disabled={disabled} onPress={()=>{setCheckinMenu(false);void schedule(null);}}/>}
+  <ActionMenu visible={checkinMenu} title={t('checkin.title')} theme={theme} onClose={()=>setCheckinMenu(false)}>
+   <Copy theme={theme} kind="muted">{record?.reminder_enabled&&record.reflection_due_at?t('checkin.scheduled',{date:formatDateTime(record.reflection_due_at)}):t('checkin.noneSentence')}</Copy>
+   <ListRow icon="sunny-outline" label={t('checkin.tomorrow')} theme={theme} divider disabled={disabled} onPress={()=>{setCheckinMenu(false);void schedule(1);}}/>
+   <ListRow icon="calendar-outline" label={t('checkin.nextWeek')} theme={theme} divider disabled={disabled} onPress={()=>{setCheckinMenu(false);void schedule(7);}}/>
+   <ListRow icon="time-outline" label={t('checkin.pickDate')} theme={theme} divider disabled={disabled} onPress={()=>{setCheckinMenu(false);setShowReminder(true);}}/>
+   {record?.reminder_enabled&&<ListRow icon="notifications-off-outline" label={t('checkin.turnOff')} theme={theme} disabled={disabled} onPress={()=>{setCheckinMenu(false);void schedule(null);}}/>}
   </ActionMenu>
-  <ActionMenu visible={!!checkinAsk} title="Check in tomorrow?" theme={theme} onClose={()=>{if(!checkinBusy)setCheckinAsk(null);}} footer={
+  <ActionMenu visible={!!checkinAsk} title={t('checkin.askTitle')} theme={theme} onClose={()=>{if(!checkinBusy)setCheckinAsk(null);}} footer={
    <>
-    <Action label="Enable notifications" theme={theme} primary busy={checkinBusy} disabled={checkinBusy} onPress={()=>void enableCheckin()}/>
-    <Action label="Not now" theme={theme} disabled={checkinBusy} onPress={()=>setCheckinAsk(null)}/>
+    <Action label={t('checkin.enable')} theme={theme} primary busy={checkinBusy} disabled={checkinBusy} onPress={()=>void enableCheckin()}/>
+    <Action label={t('checkin.notNow')} theme={theme} disabled={checkinBusy} onPress={()=>setCheckinAsk(null)}/>
    </>
   }>
-   <Copy theme={theme}>Allow notifications and Nudge will ask how this felt tomorrow. That is how it learns whether the choice worked.</Copy>
+   <Copy theme={theme}>{t('checkin.askBody')}</Copy>
   </ActionMenu>
  </View>;
 }
 function DecisionEvidence({theme,record,disabled,onRefresh,onCopy,onPrioritize}:{theme:Theme;record:DecisionRecord;disabled:boolean;onRefresh:()=>void;onCopy:()=>void;onPrioritize:()=>void}){
  const [expanded,setExpanded]=useState(false),saved=record.saved_explanation;
- if(saved.state!=='saved')return <Card theme={theme}><Copy theme={theme} kind="title">{record.status==='open'?'Refresh this comparison':'Review this choice'}</Copy><Action label={record.status==='open'?'Load current comparison':'Review a copy'} theme={theme} disabled={disabled} onPress={record.status==='open'?onRefresh:onCopy}/></Card>;
+ useLocale();
+ if(saved.state!=='saved')return <Card theme={theme}><Copy theme={theme} kind="title">{record.status==='open'?t('evidence.refreshTitle'):t('evidence.reviewTitle')}</Copy><Action label={record.status==='open'?t('evidence.loadCurrent'):t('evidence.reviewCopy')} theme={theme} disabled={disabled} onPress={record.status==='open'?onRefresh:onCopy}/></Card>;
  const snapshot=saved.snapshot,parsed=parseCriteria(record.context as unknown as Record<string,unknown>,record.decision_options.map(o=>o.label));
  const assessment=snapshot.basis==='criteria'&&parsed.value?.criteria?assessCriteria(parsed.value.criteria,record.decision_options.map(o=>o.label)):null;
  const insufficient=snapshot.evidenceState==='insufficient'||snapshot.coldStart;
- return <Card theme={theme}><Copy theme={theme} kind="title">{assessment?assessment.outcome==='winner'?`${assessment.leader} fits your entered criteria best.`:assessment.outcome==='tie'?'Your entered criteria are tied.':'More information could change this comparison.':insufficient?'No clear match in your history':'Based on your recorded experiences'}</Copy>
-  {!assessment&&insufficient&&<><Copy theme={theme}>Pick one thing that matters here, such as time or effort, and compare the options on that.</Copy><Action label="Compare with one priority" theme={theme} primary disabled={disabled} onPress={onPrioritize}/></>}
-  {expanded&&<Copy theme={theme} kind="muted">{assessment?'These results use the values you entered. Unknown values span the range you set.':'This reflects saved preferences and outcomes, not verified facts about your options.'}</Copy>}
-  <Action label={expanded?'Hide the reasoning':'See what this is based on'} theme={theme} onPress={()=>setExpanded(!expanded)}/>
-  {expanded&&snapshot.options.map(option=><View key={option.label} style={ui.smallStack}><Copy theme={theme} kind="title">{option.label}</Copy>{option.reasons.map((reason,index)=><Copy key={index} theme={theme}>{reason}</Copy>)}{!assessment&&<Copy theme={theme} kind="muted">{option.sourceCounts.preferences} relevant preferences · {option.sourceCounts.decisions} recorded decisions · {option.sourceCounts.reflections} reflections</Copy>}{option.warning&&<Copy theme={theme}>Some past reflections on this option were negative. Check whether that context still applies.</Copy>}</View>)}
-  {expanded&&<Copy theme={theme} kind="muted">Saved on {new Date(snapshot.scoredAt).toLocaleString()} · revision {record.comparison_revision}</Copy>}
+ return <Card theme={theme}><Copy theme={theme} kind="title">{assessment?assessment.outcome==='winner'?t('evidence.winner',{leader:assessment.leader??''}):assessment.outcome==='tie'?t('evidence.tie'):t('evidence.moreInfo'):insufficient?t('evidence.noMatch'):t('evidence.basedOn')}</Copy>
+  {!assessment&&insufficient&&<><Copy theme={theme}>{t('evidence.priorityPrompt')}</Copy><Action label={t('evidence.comparePriority')} theme={theme} primary disabled={disabled} onPress={onPrioritize}/></>}
+  {expanded&&<Copy theme={theme} kind="muted">{assessment?t('evidence.criteriaNote'):t('evidence.historyNote')}</Copy>}
+  <Action label={expanded?t('evidence.hideReasoning'):t('evidence.seeReasoning')} theme={theme} onPress={()=>setExpanded(!expanded)}/>
+  {expanded&&snapshot.options.map(option=><View key={option.label} style={ui.smallStack}><Copy theme={theme} kind="title">{option.label}</Copy>{option.reasons.map((reason,index)=><Copy key={index} theme={theme}>{reason}</Copy>)}{!assessment&&<Copy theme={theme} kind="muted">{t('evidence.counts',{preferences:option.sourceCounts.preferences,decisions:option.sourceCounts.decisions,reflections:option.sourceCounts.reflections})}</Copy>}{option.warning&&<Copy theme={theme}>{t('evidence.warning')}</Copy>}</View>)}
+  {expanded&&<Copy theme={theme} kind="muted">{t('evidence.savedOn',{date:formatDateTime(snapshot.scoredAt),revision:record.comparison_revision})}</Copy>}
  </Card>;
 }
 

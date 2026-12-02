@@ -19,6 +19,7 @@ export const id: Record<string, string> = {
  'act.cancel': 'Batal',
  'hint.answer': 'Simpan jawaban ini dan lanjut ke pertanyaan berikutnya.',
  'hint.multi': 'Pilih semua yang cocok untukmu.',
+ 'q.scenarioHint': 'Bayangkan situasi ini, lalu pilih yang paling sesuai.',
  'hint.multiContinue': 'Simpan jawaban ini dan lanjut ke pertanyaan berikutnya.',
  'hint.back': 'Kembali ke pertanyaan sebelumnya dan ubah jawabanmu.',
  'hint.backResults': 'Kembali ke refleksimu.',

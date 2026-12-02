@@ -27,6 +27,7 @@ export function Action({label,onPress,theme,primary=false,variant='secondary',di
  </Pressable></Animated.View>;
 }
 export function Choice({label,onPress,theme,disabled=false,busy=false,selected=false,hint,style,dimmed=false,position,total,multi=false}:Omit<ActionProps,'primary'|'variant'|'role'>&{dimmed?:boolean;position?:number;total?:number;multi?:boolean}){
+ useLocale();
  const [focused,setFocused]=useState(false),{play}=useFeedback();
  const reduced=useReducedMotion(),pressScale=useRef(new Animated.Value(1)).current;
  const sel=useRef(new Animated.Value(selected?1:0)).current,check=useRef(new Animated.Value(selected?1:0)).current,dim=useRef(new Animated.Value(dimmed?1:0)).current;
@@ -38,9 +39,9 @@ export function Choice({label,onPress,theme,disabled=false,busy=false,selected=f
  },[selected,reduced,sel,check]);
  useEffect(()=>{dim.stopAnimation();if(reduced){dim.setValue(dimmed?1:0);return;}Animated.timing(dim,{toValue:dimmed?1:0,duration:motion.selection,easing:Easing.bezier(...easeStandard),useNativeDriver:true}).start();},[dimmed,reduced,dim]);
  const press=(toValue:number)=>{pressScale.stopAnimation();if(reduced){pressScale.setValue(1);return;}Animated.timing(pressScale,{toValue,duration:toValue===1?motion.pressOut:motion.pressIn,useNativeDriver:true}).start();};
- const spoken=position&&total?`${label}, option ${position} of ${total}${selected?', selected':''}`:label;
+ const spoken=position&&total?t(selected?'ui.optionSelected':'ui.option',{label,position,total}):label;
  return <Animated.View accessible={false} style={{opacity:dim.interpolate({inputRange:[0,1],outputRange:[1,0.72]}),transform:[{scale:pressScale}]}}>
-  <Pressable accessibilityRole={multi?'checkbox':'button'} accessibilityLabel={spoken} accessibilityHint={hint} accessibilityState={multi?{checked:selected,disabled:disabled||busy,busy}:{selected,disabled:disabled||busy,busy}} disabled={disabled||busy} onPress={()=>{play();onPress();}} onPressIn={()=>press(0.98)} onPressOut={()=>press(1)} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
+  <Pressable accessibilityRole={multi?'checkbox':'radio'} accessibilityLabel={spoken} accessibilityHint={hint} accessibilityState={multi?{checked:selected,disabled:disabled||busy,busy}:{checked:selected,disabled:disabled||busy,busy}} disabled={disabled||busy} onPress={()=>{play();onPress();}} onPressIn={()=>press(0.98)} onPressOut={()=>press(1)} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
    style={({pressed})=>[ui.choice,{backgroundColor:pressed?theme.selection:theme.card,borderColor:focused?theme.text:theme.controlLine,opacity:disabled&&!busy?motion.disabledOpacity:1},style]}>
    <Animated.View accessible={false} pointerEvents="none" style={[ui.choiceTint,{backgroundColor:theme.selection,opacity:sel}]}/>
    <Animated.View accessible={false} pointerEvents="none" style={[ui.choiceRing,{borderColor:sel.interpolate({inputRange:[0,1],outputRange:[focused?theme.text:theme.controlLine,theme.accent]})}]}/>
@@ -88,8 +89,9 @@ export function IconButton({icon,label,theme,onPress,disabled=false,active=false
 }
 /** The one bar above every screen: back arrow or brand mark, page title, icon actions. */
 export function TopBar({theme,title,subtitle,onBack,actions}:{theme:Theme;title?:string;subtitle?:string;onBack?:()=>void;actions?:readonly TopBarAction[]}){
+ useLocale();
  return <View style={[ui.topBar,{backgroundColor:theme.surface}]}>
-  {onBack?<IconButton icon="arrow-back" label="Back" theme={theme} onPress={onBack}/>:<Image accessible={false} source={require('../../assets/mark.png')} style={ui.brandMark}/>}
+  {onBack?<IconButton icon="arrow-back" label={t('act.back')} theme={theme} onPress={onBack}/>:<Image accessible={false} source={require('../../assets/mark.png')} style={ui.brandMark}/>}
   <View style={ui.topBarText}>{title?<Text accessibilityRole="header" numberOfLines={1} style={[typography.title,{color:theme.text}]}>{title}</Text>:<Text accessibilityRole="header" numberOfLines={1} style={[typography.brand,{color:theme.text}]}>Nudge</Text>}
    {subtitle?<Text numberOfLines={1} style={[typography.caption,{color:theme.muted}]}>{subtitle}</Text>:null}</View>
   {actions?.map(action=><IconButton key={action.label} icon={action.icon} label={action.label} theme={theme} disabled={action.disabled} active={action.active} onPress={action.onPress}/>)}
@@ -115,11 +117,11 @@ function ToggleTrack({value,theme}:{value:boolean;theme:Theme}){
 export function Toggle({value,onChange,theme,disabled=false}:{value:boolean;onChange:(value:boolean)=>void;theme:Theme;disabled?:boolean}){
  return <Pressable accessibilityRole="switch" accessibilityState={{checked:value,disabled}} disabled={disabled} hitSlop={10} onPress={()=>onChange(!value)} style={disabled?{opacity:motion.disabledOpacity}:undefined}><ToggleTrack theme={theme} value={value}/></Pressable>;
 }
-type ListRowProps={label:string;theme:Theme;icon?:keyof typeof Ionicons.glyphMap;description?:string;onPress?:()=>void;disabled?:boolean;divider?:boolean;value?:string;status?:{tone:StatusTone;text:string};toggle?:{value:boolean;onChange:(value:boolean)=>void};hint?:string;compact?:boolean;tone?:'default'|'danger';dot?:StatusTone};
+type ListRowProps={label:string;theme:Theme;icon?:keyof typeof Ionicons.glyphMap;description?:string;onPress?:()=>void;disabled?:boolean;divider?:boolean;value?:string;status?:{tone:StatusTone;text:string};toggle?:{value:boolean;onChange:(value:boolean)=>void};hint?:string;tone?:'default'|'danger';dot?:StatusTone};
 /** One row for You and Account: icon circle, title, optional description, and one trailing affordance. */
-export function ListRow({label,theme,icon,description,onPress,disabled=false,divider=false,value,status,toggle,hint,compact=false,tone='default',dot}:ListRowProps){
+export function ListRow({label,theme,icon,description,onPress,disabled=false,divider=false,value,status,toggle,hint,tone='default',dot}:ListRowProps){
  const labelColor=tone==='danger'?theme.danger:theme.text;
- const base=[ui.listRow,compact&&ui.listRowCompact,divider&&{borderBottomWidth:1,borderColor:theme.line},disabled&&{opacity:motion.disabledOpacity}];
+ const base=[ui.listRow,divider&&{borderBottomWidth:1,borderColor:theme.line},disabled&&{opacity:motion.disabledOpacity}];
  const body=<>
   {icon?<View accessible={false} style={[ui.rowIcon,{backgroundColor:theme.highlightSurface}]}><Ionicons name={icon} size={20} color={tone==='danger'?theme.danger:theme.accent}/></View>:null}
   <View style={ui.rowContent}><Text style={[typography.button,{color:labelColor}]}>{label}</Text>{description?<Text style={[typography.caption,{color:theme.muted}]}>{description}</Text>:null}</View>
@@ -180,8 +182,9 @@ export function ProgressIndicator({value,total,theme}:{value:number;total:number
  </View>;
 }
 export function ActionMenu({visible,title,theme,onClose,onShown,children,footer,dismissible=true}:{visible:boolean;title:string;theme:Theme;onClose:()=>void;onShown?:()=>void;children:ReactNode;footer?:ReactNode;dismissible?:boolean}){
+ useLocale();
  const reduced=useReducedMotion(),insets=useSafeAreaInsets(),{height}=useWindowDimensions();
- return <Modal transparent visible={visible} animationType={reduced?'none':'slide'} onRequestClose={dismissible?onClose:()=>{}} onShow={()=>{AccessibilityInfo.announceForAccessibility(title);onShown?.();}}><KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={[ui.menuOverlay,{backgroundColor:theme.scrim,paddingTop:insets.top+layout.space.lg}]}>{dismissible&&<Pressable accessibilityRole="button" accessibilityLabel={`Close ${title}`} onPress={onClose} style={StyleSheet.absoluteFill}/>}<SafeAreaView edges={['bottom','left','right']} accessibilityViewIsModal style={[ui.menuSheet,{maxHeight:height-insets.top-layout.space.lg,backgroundColor:theme.card}]}><View style={ui.row}><View style={ui.navigationContent}><Copy theme={theme} kind="title">{title}</Copy></View>{dismissible&&<Action label="Close" variant="quiet" theme={theme} onPress={onClose}/>}</View><ScrollView style={{flexShrink:1}} keyboardShouldPersistTaps="handled" contentContainerStyle={ui.stack}>{children}</ScrollView>{footer?<View style={[ui.sheetFooter,{borderColor:theme.line}]}>{footer}</View>:null}</SafeAreaView></KeyboardAvoidingView></Modal>;
+ return <Modal transparent visible={visible} animationType={reduced?'none':'slide'} onRequestClose={dismissible?onClose:()=>{}} onShow={()=>{AccessibilityInfo.announceForAccessibility(title);onShown?.();}}><KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={[ui.menuOverlay,{backgroundColor:theme.scrim,paddingTop:insets.top+layout.space.lg}]}>{dismissible&&<Pressable accessibilityRole="button" accessibilityLabel={t('ui.closeTitle',{title})} onPress={onClose} style={StyleSheet.absoluteFill}/>}<SafeAreaView edges={['bottom','left','right']} accessibilityViewIsModal style={[ui.menuSheet,{maxHeight:height-insets.top-layout.space.lg,backgroundColor:theme.card}]}><View style={ui.row}><View style={ui.navigationContent}><Copy theme={theme} kind="title">{title}</Copy></View>{dismissible&&<Action label={t('common.close')} variant="quiet" theme={theme} onPress={onClose}/>}</View><ScrollView style={{flexShrink:1}} keyboardShouldPersistTaps="handled" contentContainerStyle={ui.stack}>{children}</ScrollView>{footer?<View style={[ui.sheetFooter,{borderColor:theme.line}]}>{footer}</View>:null}</SafeAreaView></KeyboardAvoidingView></Modal>;
 }
 export const ui=StyleSheet.create({
  stack:{gap:layout.space.md},smallStack:{gap:layout.space.sm},row:{flexDirection:'row',flexWrap:'wrap',gap:layout.space.sm,alignItems:'center'},
@@ -194,7 +197,7 @@ export const ui=StyleSheet.create({
  snackbarAction:{minHeight:layout.target,justifyContent:'center',paddingHorizontal:layout.space.sm},
  navigationRow:{minHeight:layout.choiceHeight,paddingVertical:layout.space.md,paddingHorizontal:layout.space.sm,borderBottomWidth:1,flexDirection:'row',alignItems:'center',gap:layout.space.md},navigationContent:{flex:1,gap:layout.space.xs,justifyContent:'center'},chevron:{width:8,height:8,borderTopWidth:2,borderRightWidth:2,transform:[{rotate:'45deg'}],marginRight:layout.space.xs},
  actionSlot:{width:layout.icon,height:layout.icon,alignItems:'center',justifyContent:'center'},actionBusy:{position:'absolute',top:0,left:0,right:0,bottom:0,alignItems:'center',justifyContent:'center'},
- listRow:{minHeight:56,paddingVertical:layout.space.sm,flexDirection:'row',alignItems:'center',gap:layout.space.md},listRowCompact:{minHeight:layout.target,paddingVertical:0},rowIcon:{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center'},rowContent:{flex:1,gap:2},
+ listRow:{minHeight:56,paddingVertical:layout.space.sm,flexDirection:'row',alignItems:'center',gap:layout.space.md},rowIcon:{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center'},rowContent:{flex:1,gap:2},
  topBar:{minHeight:layout.topBar,flexDirection:'row',alignItems:'center',gap:layout.space.xs,paddingHorizontal:layout.gutter},topBarText:{flex:1,justifyContent:'center',paddingHorizontal:layout.space.xs},brandMark:{width:layout.icon,height:layout.icon},
  iconButton:{width:40,height:40,borderRadius:layout.radius.pill,borderWidth:1,alignItems:'center',justifyContent:'center'},
  statusPill:{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:layout.space.sm,paddingVertical:2,borderRadius:layout.radius.pill},
@@ -204,4 +207,14 @@ export const ui=StyleSheet.create({
  status:{padding:layout.space.md,borderRadius:layout.radius.small},progressTrack:{flexDirection:'row',gap:layout.space.xs},progressSegment:{height:layout.space.xs,flex:1,borderRadius:layout.radius.pill},
  input:{...typography.body,borderWidth:1,borderRadius:layout.radius.small,padding:layout.space.md,minHeight:layout.target,textAlignVertical:'top'},
  menuOverlay:{flex:1,justifyContent:'flex-end',alignItems:'center'},menuSheet:{flexShrink:1,width:'100%',maxWidth:layout.maxWidth,borderTopLeftRadius:layout.radius.card,borderTopRightRadius:layout.radius.card,padding:layout.space.md,gap:layout.space.md,boxShadow:elevation.sheet},sheetFooter:{borderTopWidth:1,paddingTop:layout.space.md,gap:layout.space.sm},
+ // One scaffold for every screen: gutter + rhythm, centered column, grouped rows, pinned footer.
+ pageScroll:{flexGrow:1,paddingHorizontal:layout.gutter,paddingTop:layout.space.sm,paddingBottom:layout.space.md},
+ pageContent:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',gap:layout.space.md},
+ rowCard:{paddingVertical:4,gap:0},formCard:{gap:12},
+ pageFooter:{borderTopWidth:1,paddingHorizontal:layout.gutter,paddingVertical:layout.space.sm},
+ pageFooterContent:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center'},
+ pageFooterRow:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',flexDirection:'row',gap:layout.space.sm},
+ chipRow:{flexDirection:'row',flexWrap:'wrap',gap:6},
+ filterChip:{flexDirection:"row",alignItems:"center",gap:4,minHeight:40,paddingHorizontal:12,borderRadius:layout.radius.pill,borderWidth:1},
+ pickerRow:{minHeight:layout.target,flexDirection:'row',alignItems:'center',gap:layout.space.sm,paddingHorizontal:layout.space.sm,borderRadius:layout.radius.small},
 });

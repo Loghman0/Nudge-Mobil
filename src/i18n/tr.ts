@@ -19,6 +19,7 @@ export const tr: Record<string, string> = {
  'act.cancel': 'Vazgeç',
  'hint.answer': 'Bu yanıtı kaydeder ve sonraki soruyu açar.',
  'hint.multi': 'Sana uyan tüm yanıtları seç.',
+ 'q.scenarioHint': 'Bu durumu düşün ve sana uyanı seç.',
  'hint.multiContinue': 'Bu yanıtları kaydet ve sonraki soruyu aç.',
  'hint.back': 'Önceki soruya dön ve yanıtını değiştir.',
  'hint.backResults': 'Yansımalarına dön.',

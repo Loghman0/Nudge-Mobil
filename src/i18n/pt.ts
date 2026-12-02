@@ -19,6 +19,7 @@ export const pt: Record<string, string> = {
  'act.cancel': 'Cancelar',
  'hint.answer': 'Salva esta resposta e abre a próxima pergunta.',
  'hint.multi': 'Escolha todas as respostas que combinam.',
+ 'q.scenarioHint': 'Imagine esta situação e escolha o que combina.',
  'hint.multiContinue': 'Salva estas respostas e abre a próxima pergunta.',
  'hint.back': 'Volte à pergunta anterior e mude sua resposta.',
  'hint.backResults': 'Volte às suas reflexões.',

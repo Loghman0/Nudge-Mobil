@@ -9,8 +9,13 @@ export function validateDiscoveryResponse(question:DiscoveryQuestion, raw:unknow
     if(raw.context!==undefined && (typeof raw.context!=='string'||raw.context.length>140))return invalid;
     return {value:raw as unknown as DiscoveryResponse};
   }
-  if(raw.kind!==question.format || !only(raw,raw.kind==='choice'?['kind','optionId']:raw.kind==='scale'?['kind','value']:raw.kind==='ranking'?['kind','groups']:['kind','text'])) return invalid;
-  if(raw.kind==='choice') return typeof raw.optionId==='string' && question.choices?.some(choice=>choice.id===raw.optionId)?{value:{kind:'choice',optionId:raw.optionId}}:invalid;
+  const reasonValid=()=>raw.reasoning===undefined||!!question.reasoning&&typeof raw.reasoning==='string'&&raw.reasoning.length<=(question.reasoning.maxLength??180)&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(raw.reasoning);
+  if(raw.kind!==question.format || !only(raw,raw.kind==='choice'?['kind','optionId','reasoning']:raw.kind==='multi_choice'?['kind','optionIds','reasoning']:raw.kind==='scale'?['kind','value']:raw.kind==='ranking'?['kind','groups']:['kind','text'])) return invalid;
+  if(raw.kind==='choice') return typeof raw.optionId==='string' && question.choices?.some(choice=>choice.id===raw.optionId)&&reasonValid()?{value:{kind:'choice',optionId:raw.optionId,...(typeof raw.reasoning==='string'&&raw.reasoning.trim()?{reasoning:raw.reasoning.trim()}:{})}}:invalid;
+  if(raw.kind==='multi_choice') {
+    const ids=raw.optionIds,limits=question.multiChoice;
+    return limits&&Array.isArray(ids)&&ids.length>=limits.min&&ids.length<=limits.max&&new Set(ids).size===ids.length&&ids.every(id=>typeof id==='string'&&question.choices?.some(choice=>choice.id===id))&&reasonValid()?{value:{kind:'multi_choice',optionIds:ids as string[],...(typeof raw.reasoning==='string'&&raw.reasoning.trim()?{reasoning:raw.reasoning.trim()}:{})}}:invalid;
+  }
   if(raw.kind==='scale') {
     const s=question.scale,v=raw.value;
     return s && typeof v==='number' && Number.isFinite(v) && v>=s.min && v<=s.max && Math.abs((v-s.min)/s.step-Math.round((v-s.min)/s.step))<1e-8?{value:{kind:'scale',value:v}}:invalid;
@@ -20,7 +25,7 @@ export function validateDiscoveryResponse(question:DiscoveryQuestion, raw:unknow
     const ids=raw.groups.flat();
     return ids.length>=question.ranking.min&&ids.length<=question.ranking.max&&new Set(ids).size===ids.length?{value:{kind:'ranking',groups:raw.groups as string[][]}}:invalid;
   }
-  if(raw.kind==='text' && typeof raw.text==='string' && raw.text.trim().length>0 && raw.text.length<=140 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(raw.text))return {value:{kind:'text',text:raw.text.trim()}};
+  if(raw.kind==='text' && typeof raw.text==='string' && raw.text.trim().length>0 && raw.text.length<=(question.textLimit??140) && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(raw.text))return {value:{kind:'text',text:raw.text}};
   return invalid;
 }
 export function parseAnswersFromCatalog(raw:unknown,catalog:readonly DiscoveryQuestion[],options:{previewOnly?:boolean;maxAnswers?:number}={}):{value?:DiscoveryAnswerInput[];error?:string} {
@@ -37,11 +42,15 @@ export function parseAnswersFromCatalog(raw:unknown,catalog:readonly DiscoveryQu
 }
 /** A narrow English safeguard, not a diagnosis or a promise of crisis detection. */
 export function discoveryTextNeedsSupport(response:DiscoveryResponse):boolean {
-  const text=response.kind==='text'?response.text:response.kind==='depends'?response.context??'':'';
-  return /\b(?:kill myself|end my life|hurt myself|suicid(?:e|al)|want to die|can't go on|cannot go on)\b/i.test(text);
+  const text=response.kind==='text' ? response.text
+    : response.kind==='depends' ? response.context ?? ''
+    : response.kind==='choice'||response.kind==='multi_choice' ? response.reasoning ?? ''
+    : '';
+  return /\b(?:kill myself|end my life|hurt myself|suicid(?:e|al)|want to die|can't go on|cannot go on|no reason to live|nothing left to live for|better off dead|wish i were dead|wish i was dead|self[- ]harm|cut(?:ting)? myself|end it all|give up on life)\b/i.test(text);
 }
 export function describeDiscoveryResponse(question:DiscoveryQuestion,response:DiscoveryResponse):string {
-  if(response.kind==='choice')return question.choices?.find(choice=>choice.id===response.optionId)?.label??'Unavailable choice';
+  if(response.kind==='choice')return `${question.choices?.find(choice=>choice.id===response.optionId)?.label??'Unavailable choice'}${response.reasoning?` — ${response.reasoning}`:''}`;
+  if(response.kind==='multi_choice')return `${response.optionIds.map(id=>question.choices?.find(choice=>choice.id===id)?.label??'Unavailable choice').join(', ')}${response.reasoning?` — ${response.reasoning}`:''}`;
   if(response.kind==='ranking')return response.groups.map(group=>group.map(id=>question.choices?.find(choice=>choice.id===id)?.label??id).join(' = ')).join(' → ');
   if(response.kind==='scale')return `${response.value} of ${question.scale?.max??5}`;
   if(response.kind==='text')return response.text;

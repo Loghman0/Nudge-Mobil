@@ -1,0 +1,38 @@
+{
+  "version": "0.9.7",
+  "versionCode": 17,
+  "file": "dist/nudge-preview-0.9.7-universal.apk",
+  "bytes": 42636842,
+  "sha256": "2cc313188df3c0266951c247c3da9e05266b233bb7a62ee017b2b1315028adf5",
+  "package": "com.projectnudge.app",
+  "minSdk": 24,
+  "targetSdk": 36,
+  "abis": ["arm64-v8a", "x86_64"],
+  "signerCertificateSha256": "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c",
+  "signatureSchemes": { "v1": false, "v2": true, "v3": false },
+  "zipalignChecked": true,
+  "zipalign16Kb": true,
+  "bundle": {
+    "entry": "assets/index.android.bundle",
+    "bytes": 2540920,
+    "harnessEnvironmentStringPresent": false,
+    "galleryDeepLinkStringPresent": false,
+    "developmentModuleStringsPresent": true,
+    "runtimeGalleryDeepLinkInert": true
+  },
+  "installedBaseApkSha256Matches": true,
+  "adbReverseList": "",
+  "signedOutNudgeAlarmLines": 0,
+  "sourceChecks": {
+    "typecheck": true,
+    "nativeTestsPassed": 105,
+    "nativeTestSuites": 10,
+    "sharedCoreHashesVerified": 10,
+    "notificationConfig": true,
+    "pushManifest": true
+  },
+  "verifiedAt": "2026-11-18",
+  "storeReady": false,
+  "authenticatedAcceptanceComplete": false,
+  "physicalAcceptanceComplete": false
+}

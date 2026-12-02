@@ -1,0 +1,14 @@
+{
+    "apk":  "Mobil/dist/nudge-preview-0.9.4-universal.apk",
+    "bytes":  42770610,
+    "sha256":  "fd814d5464aeb392ad665f09e25095323af7f0a5810b7d051080ce8b675ceb99",
+    "embeddedHermesBytes":  2507668,
+    "nativeArm64Libraries":  18,
+    "elfLoadSegmentsChecked":  109,
+    "elfLoadSegments16KB":  true,
+    "privateConfigurationFiles":  false,
+    "privateEnvironmentValueFound":  false,
+    "fixtureSessionValuesChecked":  0,
+    "privateFixtureValueFound":  false,
+    "deviceRuntimeVerified":  false
+}

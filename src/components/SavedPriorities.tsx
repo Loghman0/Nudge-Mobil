@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {matchingSavedPriorities,type SavedSetting,type SettingCategory,type SettingsApi,type SettingsState} from '../settings-api';
 import type {Theme} from '../theme';
+import {t,useLocale} from '../i18n';
 import {Action,Card,Copy} from './native-ui';
 
 interface SavedPrioritiesProps {
@@ -13,6 +14,7 @@ interface SavedPrioritiesProps {
 }
 
 export function SavedPriorities({api,domain,category,disabled,theme,onApply}:SavedPrioritiesProps){
+ useLocale();
  const [state,setState]=useState<SettingsState|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -35,13 +37,13 @@ export function SavedPriorities({api,domain,category,disabled,theme,onApply}:Sav
    const current=await api.get(setting.id,generation);
    if(request.current!==attempt)return;
    if(current.setting.goal!==setting.goal||!onApply(current.setting,current.generation)){
-    setError('This priority or setting changed. Review it before using it.');
+    setError(t('priority.changed'));
     const latest=await api.list().catch(()=>null);
     if(request.current===attempt)setState(latest?.state??null);
    }
   }catch(reason){
    if(request.current!==attempt)return;
-   setError(reason instanceof Error?reason.message:'Could not load this priority.');
+   setError(reason instanceof Error?reason.message:t('priority.loadError'));
    const latest=await api.list().catch(()=>null);
    if(request.current===attempt)setState(latest?.state??null);
   }finally{
@@ -53,8 +55,8 @@ export function SavedPriorities({api,domain,category,disabled,theme,onApply}:Sav
  const matches=state?matchingSavedPriorities(state.settings,domain,category).slice(0,2):[];
  if(!matches.length&&!error)return null;
  return <Card theme={theme}>
-  <Copy theme={theme} kind="title">Your saved priorities</Copy>
-  {matches.map(setting=><Action key={setting.id} label={setting.goal} hint="Use this priority in this comparison" theme={theme} disabled={disabled||busy} onPress={()=>void apply(setting,state!.generation)}/>)}
+  <Copy theme={theme} kind="title">{t('priority.title')}</Copy>
+  {matches.map(setting=><Action key={setting.id} label={setting.goal} hint={t('priority.useHint')} theme={theme} disabled={disabled||busy} onPress={()=>void apply(setting,state!.generation)}/>)}
   {!!error&&<Copy theme={theme} live>{error}</Copy>}
  </Card>;
 }

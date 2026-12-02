@@ -10,14 +10,15 @@ const fall=1200;
 export function Confetti({theme,onDone}:{theme:Theme;onDone:()=>void}){
  const reduced=useReducedMotion();
  const clock=useRef(new Animated.Value(0)).current;
+ const done=useRef(onDone);done.current=onDone;
  const [height,setHeight]=useState(Dimensions.get('window').height);
  useEffect(()=>{
-  if(reduced){onDone();return;}
+  if(reduced){done.current();return;}
   clock.setValue(0);
   const animation=Animated.timing(clock,{toValue:1,duration:fall,easing:Easing.out(Easing.quad),useNativeDriver:true,isInteraction:false});
-  animation.start(({finished})=>{if(finished)onDone();});
+  animation.start(({finished})=>{if(finished)done.current();});
   return()=>animation.stop();
- },[clock,reduced,onDone]);
+ },[clock,reduced]);
  if(reduced)return null;
  const colors=[theme.accent,theme.success,'#e08a3c',theme.danger,'#a6bff0'];
  return <View pointerEvents="none" onLayout={event=>setHeight(event.nativeEvent.layout.height)} style={StyleSheet.absoluteFill}>

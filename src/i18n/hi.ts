@@ -19,6 +19,7 @@ export const hi: Record<string, string> = {
  'act.cancel': 'रद्द करें',
  'hint.answer': 'यह जवाब सेव करके अगले सवाल पर जाएँ।',
  'hint.multi': 'जो भी आपसे मिले, सब चुनें।',
+ 'q.scenarioHint': 'इस स्थिति की कल्पना करें और जो सही लगे, उसे चुनें।',
  'hint.multiContinue': 'ये जवाब सेव करके अगले सवाल पर जाएँ।',
  'hint.back': 'पिछले सवाल पर जाकर जवाब बदलें।',
  'hint.backResults': 'अपनी झलकियों पर वापस जाएँ।',

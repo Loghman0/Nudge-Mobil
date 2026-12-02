@@ -1,5 +1,5 @@
 import type {DiscoveryAnswerInput, DiscoveryDomain, DiscoveryMood, DiscoveryQuestion, DiscoveryResponse} from './core/types';
-import type {DiscoveryFeedback, DiscoveryProfile, DiscoverySettings} from './core/contracts';
+import type {DiscoveryFeedback, DiscoveryProfile, DiscoverySettings, DiscoveryAiInsight} from './core/contracts';
 import {discoveryDomain} from './core/taxonomy';
 import {validateDiscoveryResponse} from './core/validation';
 import {discoveryMood} from './core/mood';
@@ -7,7 +7,7 @@ import type {DailyNotificationQuestion} from './push-registration';
 
 export type {DiscoveryAnswerInput, DiscoveryDomain, DiscoveryMood, DiscoveryQuestion, DiscoveryResponse} from './core/types';
 export {DISCOVERY_MOODS} from './core/mood';
-export type {DiscoveryFeedback, DiscoveryProfile, DiscoverySettings, SavedDiscoveryAnswer} from './core/contracts';
+export type {DiscoveryFeedback, DiscoveryProfile, DiscoverySettings, SavedDiscoveryAnswer, DiscoveryAiInsight} from './core/contracts';
 export {DISCOVERY_DOMAINS, discoveryDomainLabel} from './core/taxonomy';
 
 export interface MutationInput {requestId: string; expectedGeneration: number}
@@ -32,10 +32,11 @@ export interface NextQuestionResult {
   reason: 'coverage' | 'explore' | 'relevant' | 'pause' | 'exhausted';
   generation: number;
   answered?: boolean;
-  selectorVersion?: 1;
+  selectorVersion?: 1 | 2;
   score?: number;
 }
 export interface SaveResult {saved: true; generation: number; answerIds?: string[]}
+export interface AnswerReviewResult {saved:boolean;generation?:number;answerIds?:string[];verdict:'accept'|'clarify'|'reject';message?:string}
 export class DiscoveryApiError extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string) {
     super(message);
@@ -60,18 +61,30 @@ const uuid = (v: unknown): v is string => string(v) && /^[0-9a-f]{8}-[0-9a-f]{4}
 const oneOf = (v: unknown, values: readonly string[]) => string(v) && values.includes(v);
 const unavailable = () => new DiscoveryApiError(503, 'unavailable', 'Could not load this step. Check your connection and try again.');
 const invalid = () => new DiscoveryApiError(400, 'invalid_request', 'Reload your answers and review this change before saving.');
-const knownCodes = new Set(['unauthenticated','forbidden','needs_terms','unavailable','changed','not_found','rate_limit','invalid_request','too_large','support']);
+const knownCodes = new Set(['unauthenticated','forbidden','needs_terms','unavailable','changed','not_found','rate_limit','invalid_request','too_large','support','ai_unavailable','insight_pending','daily_limit']);
 
 function question(value: unknown): value is DiscoveryQuestion {
   if (!record(value) || !string(value.id) || !integer(value.version) || value.version < 1 || !string(value.familyId)
     || !discoveryDomain(value.domain) || !string(value.subdomain) || !string(value.prompt)
-    || !oneOf(value.format, ['choice','scale','ranking','text']) || !oneOf(value.status, ['published','draft','retired'])
+    || !oneOf(value.format, ['choice','multi_choice','scale','ranking','text']) || !oneOf(value.status, ['published','draft','retired'])
     || !oneOf(value.source, ['starter','existing','generated']) || !oneOf(value.purpose, ['evidence','playful'])
     || !oneOf(value.sensitivity, ['ordinary','optional']) || !integer(value.depth) || value.depth > 2
     || !integer(value.estimatedSeconds) || !strings(value.allowedResponses)
     || !value.allowedResponses.every(v => oneOf(v, ['both','depends','neither','skip']))) return false;
   if (value.choices !== undefined && (!Array.isArray(value.choices) || !value.choices.every(c => record(c) && string(c.id) && string(c.label)))) return false;
+  if (value.followUpFrom !== undefined && (!Array.isArray(value.followUpFrom) || !value.followUpFrom.every(link => record(link)
+    && string(link.questionId) && ((link.optionIds===undefined&&link.scaleValues===undefined&&link.responseKinds===undefined)
+      || (link.optionIds!==undefined&&strings(link.optionIds)&&link.optionIds.length>0)
+      || (link.scaleValues!==undefined&&Array.isArray(link.scaleValues)&&link.scaleValues.length>0&&link.scaleValues.every(Number.isFinite))
+      || (link.responseKinds!==undefined&&strings(link.responseKinds)&&link.responseKinds.length>0))))) return false;
+  if (value.revisitFrom !== undefined && !strings(value.revisitFrom)) return false;
   if (value.format === 'choice' && (!Array.isArray(value.choices) || value.choices.length < 2)) return false;
+  if(value.format==='multi_choice'&&(!Array.isArray(value.choices)||value.choices.length<2||!record(value.multiChoice)||!integer(value.multiChoice.min)||!integer(value.multiChoice.max)||value.multiChoice.min<1||value.multiChoice.max<value.multiChoice.min||value.multiChoice.max>value.choices.length))return false;
+  if(value.presentation!==undefined&&!oneOf(value.presentation,['either_or','scenario','short_text','reflection']))return false;
+  if(value.reasoning!==undefined&&(!record(value.reasoning)||!string(value.reasoning.prompt)
+    ||(value.reasoning.maxLength!==undefined&&(!integer(value.reasoning.maxLength)||value.reasoning.maxLength<1||value.reasoning.maxLength>180))))return false;
+  if(value.dimensionKey!==undefined&&!string(value.dimensionKey))return false;
+  if(value.textLimit!==undefined&&(!integer(value.textLimit)||value.textLimit<1||value.textLimit>500))return false;
   if (value.format === 'scale') {
     const scale = value.scale;
     if (!record(scale) || ![scale.min,scale.max,scale.step].every(v => typeof v === 'number' && Number.isFinite(v))
@@ -97,7 +110,16 @@ function profile(value: unknown): value is DiscoveryProfile {
     || (value.today !== undefined && !string(value.today)) || !strings(value.suppressedQuestionIds)
     || !record(value.capabilities) || typeof value.capabilities.writtenAnswers !== 'boolean' || typeof value.capabilities.optionalTopics !== 'boolean'
     || !settings(value.settings) || !record(value.counts) || ![value.counts.answers,value.counts.domains,value.counts.confirmed].every(integer)
-    || !Array.isArray(value.answers) || !Array.isArray(value.insights) || !Array.isArray(value.exposures)) return false;
+    || !Array.isArray(value.answers) || !Array.isArray(value.insights) || !Array.isArray(value.aiInsights)||!Array.isArray(value.exposures)) return false;
+  if(!value.aiInsights.every(i=>record(i)&&uuid(i.id)&&uuid(i.answerId)&&string(i.questionId)&&integer(i.questionVersion)&&i.questionVersion>0
+    &&record(i.answer)&&string(i.statement)&&i.statement.trim().length>0&&i.statement.length<=240
+    &&['preference','value','goal','habit','interest','constraint','other'].includes(String(i.category))
+    &&typeof i.confidence==='number'&&Number.isFinite(i.confidence)&&i.confidence>=0.6&&i.confidence<=0.95
+    &&['inferred','confirmed','rejected'].includes(String(i.state))&&string(i.createdAt)&&Number.isFinite(Date.parse(i.createdAt))
+    &&(i.sourceAnswerIds===undefined||Array.isArray(i.sourceAnswerIds)&&i.sourceAnswerIds.length>=1&&i.sourceAnswerIds.length<=40&&i.sourceAnswerIds.every(uuid))
+    &&(i.sourceQuestionIds===undefined||strings(i.sourceQuestionIds))
+    &&(i.potentialContradictions===undefined||Array.isArray(i.potentialContradictions)&&i.potentialContradictions.length<=3
+      &&i.potentialContradictions.every(c=>record(c)&&uuid(c.insightId)&&string(c.reason)&&c.reason.length>0&&c.reason.length<=160))))return false;
   if (!value.answers.every(a => record(a) && uuid(a.id) && question(a.question) && a.questionId === a.question.id
     && a.questionVersion === a.question.version && integer(a.revision) && typeof a.active === 'boolean' && string(a.answeredAt)
     && (a.useInProfile === undefined || typeof a.useInProfile === 'boolean') && !!validateDiscoveryResponse(a.question, a.response).value)) return false;
@@ -143,6 +165,15 @@ export class DiscoveryApi {
   }
   async claim(input: SaveAnswersInput): Promise<SaveResult> { return this.save('claim', input, 6); }
   async answer(input: SaveAnswersInput): Promise<SaveResult> { return this.save('answers', input, 1); }
+  async reviewAnswer(input: SaveAnswersInput): Promise<AnswerReviewResult> {
+    this.checkMutation(input);
+    if(!Array.isArray(input.answers)||input.answers.length!==1)throw invalid();
+    return this.call('answer-review','POST',input,(value):value is AnswerReviewResult=>record(value)
+      &&typeof value.saved==='boolean'&&oneOf(value.verdict,['accept','clarify','reject'])
+      &&(value.saved?integer(value.generation):value.generation===undefined)
+      &&(value.answerIds===undefined||Array.isArray(value.answerIds)&&value.answerIds.every(uuid))
+      &&(value.message===undefined||string(value.message)&&value.message.length<=240));
+  }
   async edit(id: string, input: EditAnswerInput): Promise<SaveResult> {
     this.checkEdit(id, input);
     if (input.response === undefined && input.active === undefined) throw invalid();
@@ -159,6 +190,13 @@ export class DiscoveryApi {
   async feedback(input: FeedbackInput): Promise<SaveResult> {
     this.checkMutation(input);
     return this.call('insights/feedback', 'POST', input, saved);
+  }
+  async reviewAiInsight(id:string,action:'confirm'|'reject'|'correct'|'delete',expectedGeneration:number,statement?:string):Promise<{saved:true}>{
+    if(!uuid(id)||!['confirm','reject','correct','delete'].includes(action)
+      ||!integer(expectedGeneration)
+      ||action==='correct'&&(!statement?.trim()||statement.length>240)
+      ||action!=='correct'&&statement!==undefined)throw invalid();
+    return this.call(`ai-insights/${id}`,'PATCH',{expectedGeneration,action,...(action==='correct'?{statement:statement!.trim()}:{})},(value):value is {saved:true}=>record(value)&&value.saved===true);
   }
 
   private checkMutation(input: MutationInput) {

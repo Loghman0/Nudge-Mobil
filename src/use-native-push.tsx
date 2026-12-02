@@ -11,6 +11,7 @@ import {applyDailyReminders,cancelDailyReminders} from './daily-reminder-schedul
 import {localReminderQuestion} from './daily-reminder';
 import catalog from './core/questions.json';
 import {useNetwork} from './use-network';
+import {t} from './i18n';
 
 const SERVER_DAILY_RETIRED_KEY='nudge.daily.server-retired.v1';
 const PENDING_DAILY_KEY='nudge.daily.pending.v1';
@@ -26,7 +27,7 @@ function pendingDailyQuestion(raw:string|null):DailyNotificationQuestion|null{
 const repository=new PushRegistrationRepository(secureStorage,async()=>({installationId:Crypto.randomUUID(),secret:Array.from(await Crypto.getRandomBytesAsync(32),v=>v.toString(16).padStart(2,'0')).join('')}));
 let nativeWork:Promise<unknown>=Promise.resolve();
 function serialNative<T>(run:()=>Promise<T>){const next=nativeWork.catch(()=>{}).then(run);nativeWork=next;return next;}
-async function bounded<T>(promise:Promise<T>,timeout=10000){let timer:ReturnType<typeof setTimeout>|undefined;try{return await Promise.race([promise,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('Phone notification setup is taking too long. Try again later.')),timeout);})]);}finally{if(timer)clearTimeout(timer);}}
+async function bounded<T>(promise:Promise<T>,timeout=10000){let timer:ReturnType<typeof setTimeout>|undefined;try{return await Promise.race([promise,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error(t('push.timeout'))),timeout);})]);}finally{if(timer)clearTimeout(timer);}}
 function deviceZone(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';}catch{return 'UTC';}}
 async function cleanupNative(){await Promise.allSettled([Notifications.unregisterForNotificationsAsync(),cancelDailyReminders()]);await Notifications.dismissAllNotificationsAsync();await Notifications.clearLastNotificationResponseAsync();}
 
@@ -46,7 +47,7 @@ export function useNativePush(userId:string|null,api:MoreApi,authReady:boolean){
  useEffect(()=>{let active=true;void secureStorage.getItem(DAILY_REMINDER_KEY).catch(()=>null).then(raw=>{if(active){setReminder(parseDailyReminderSettings(raw));setReminderReady(true);}});return()=>{active=false;};},[]);
  const valid=(owner:string|null,stamp:number)=>mounted.current&&active.current===owner&&version.current===stamp;
  async function publish(owner:string|null,stamp:number){const local=await repository.read();if(valid(owner,stamp))setRegistration(local);}
- const message=(e:unknown)=>e instanceof MoreApiError||e instanceof Error?e.message:'Could not update phone notifications. In-app check-ins still work.';
+ const message=(e:unknown)=>e instanceof MoreApiError||e instanceof Error?e.message:t('push.updateError');
  async function load(){
   const owner=userId,stamp=version.current;if(!authReady||operation.current!==null||signingOut.current)return;
   try{
@@ -141,7 +142,7 @@ export function useNativePush(userId:string|null,api:MoreApi,authReady:boolean){
  async function saveReminder(next:DailyReminderSettings){
   const parsed=parseDailyReminderSettings(JSON.stringify(next));
   setReminder(parsed);
-  await secureStorage.setItem(DAILY_REMINDER_KEY,JSON.stringify(parsed)).catch(()=>{if(mounted.current)setError('Could not save the reminder preference on this device.');});
+  await secureStorage.setItem(DAILY_REMINDER_KEY,JSON.stringify(parsed)).catch(()=>{if(mounted.current)setError(t('push.saveReminderError'));});
  }
  async function submit(settings:PushSettings){
   const owner=userId,stamp=version.current;if(!owner||!valid(owner,stamp))return;
@@ -157,13 +158,13 @@ export function useNativePush(userId:string|null,api:MoreApi,authReady:boolean){
  async function enable(preferences:PushPreferences,ask=true){
   if(!userId){await requestAnonymousPushPermission();return;}
   const owner=userId,stamp=version.current;await action(async()=>{
-   if(!configured)throw Error('Phone notifications are not configured yet. In-app check-ins still work.');
+   if(!configured)throw Error(t('push.notConfigured'));
    let cancelled=false;
    try{
     const current=()=>!cancelled&&valid(owner,stamp);
     const permission=await requestPushPermission({
      current,
-     read:()=>bounded(serialNative(async()=>{if(!current())return {status:'undetermined'};await Notifications.setNotificationChannelAsync('check_ins',{name:'Check-ins',importance:Notifications.AndroidImportance.LOW,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE});return Notifications.getPermissionsAsync();})),
+     read:()=>bounded(serialNative(async()=>{if(!current())return {status:'undetermined'};await Notifications.setNotificationChannelAsync('check_ins',{name:t('notif.checkinChannel'),importance:Notifications.AndroidImportance.LOW,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE});return Notifications.getPermissionsAsync();})),
      request:()=>serialNative(async()=>{
       if(!current()||permissionRequestPending.current)return {status:'undetermined'};
       permissionRequestPending.current=true;
@@ -180,7 +181,7 @@ export function useNativePush(userId:string|null,api:MoreApi,authReady:boolean){
     const result=await bounded(serialNative(async()=>{
      if(cancelled||!valid(owner,stamp))return null;
      const token=await Notifications.getDevicePushTokenAsync();if(cancelled||!valid(owner,stamp))return null;
-     if(token.type!=='android'||typeof token.data!=='string')throw Error('Android notification registration is unavailable.');return token.data;
+     if(token.type!=='android'||typeof token.data!=='string')throw Error(t('push.androidUnavailable'));return token.data;
     }),30000);
     if(!result||!valid(owner,stamp))return;setPermission('granted');await submit({enabled:true,token:result,...preferences});
    }finally{cancelled=true;}
@@ -194,7 +195,7 @@ export function useNativePush(userId:string|null,api:MoreApi,authReady:boolean){
    const permission=await requestPushPermission({
     current:()=>valid(owner,stamp),
     read:()=>bounded(serialNative(async()=>{
-     await Notifications.setNotificationChannelAsync('check_ins',{name:'Check-ins',importance:Notifications.AndroidImportance.LOW,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE});
+     await Notifications.setNotificationChannelAsync('check_ins',{name:t('notif.checkinChannel'),importance:Notifications.AndroidImportance.LOW,lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE});
      return Notifications.getPermissionsAsync();
     })),
     request:()=>serialNative(async()=>{
@@ -213,7 +214,7 @@ export function useNativePush(userId:string|null,api:MoreApi,authReady:boolean){
  }
  async function disable(){await action(async()=>{
   const results=await Promise.allSettled([submit({enabled:false}),bounded(serialNative(cleanupNative))]);
-  if(results.every(result=>result.status==='rejected'))throw Error('Could not confirm notification disconnect. You can turn notifications off in Android settings.');
+  if(results.every(result=>result.status==='rejected'))throw Error(t('push.disconnectError'));
   await saveReminder({...reminder,mode:'off'});
  });}
  async function retry(){await action(async()=>{const local=await repository.read();if(!userId||local?.pending?.ownerId!==userId)return;const receipt=await api.pushDevice(local.pending.intent);await repository.confirm(userId,receipt);});}
@@ -222,7 +223,7 @@ export function useNativePush(userId:string|null,api:MoreApi,authReady:boolean){
   const local=await repository.read();if(!userId||active.current!==userId||local?.ownerId!==userId||(!local.desired&&!local.pending))return '';
   const intent=await repository.prepare(userId,{enabled:false});
   const results=await Promise.allSettled([api.pushDevice(intent).then(receipt=>repository.confirm(userId,receipt)),bounded(serialNative(cleanupNative))]);
-  return results.every(result=>result.status==='rejected')?'Phone notifications could not be fully disconnected. Turn them off in Android settings if needed.':'';
+  return results.every(result=>result.status==='rejected')?t('push.disconnectPartial'):'';
  }
  function endSignOut(){if(active.current===userId){signingOut.current=false;if(mounted.current)setBusy(false);}}
  useEffect(()=>{if(renewal&&ready&&configured&&registration?.ownerId===userId&&registration.desired&&!registration.pending)void enable({timeZone:deviceZone(),quietStart:0,quietEnd:0},false);},[renewal]);

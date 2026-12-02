@@ -1,0 +1,49 @@
+{
+  "version": "0.9.9",
+  "versionCode": 19,
+  "file": "dist/nudge-preview-0.9.9-universal.apk",
+  "bytes": 42656018,
+  "sha256": "c8946648ac4d2d46863030ec9f542e2cbcbae3e857899937b298b077a112870f",
+  "package": "com.projectnudge.app",
+  "minSdk": 24,
+  "targetSdk": 36,
+  "abis": ["arm64-v8a", "x86_64"],
+  "signerCertificateSha256": "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c",
+  "signatureSchemes": { "v1": false, "v2": true, "v3": false },
+  "zipalignChecked": true,
+  "zipalign16Kb": true,
+  "bundle": {
+    "entry": "assets/index.android.bundle",
+    "bytes": 2560096,
+    "harnessEnvironmentStringPresent": false,
+    "galleryDeepLinkStringPresent": false,
+    "developmentModuleStringsPresent": true,
+    "runtimeGalleryDeepLinkInert": true,
+    "emailAuthStringsPresent": true,
+    "providerReauthStringsPresent": true
+  },
+  "installedBaseApkSha256Matches": true,
+  "installedDevice": "emulator-5562 (API 36 x86_64)",
+  "redmiInstalledVersion": "0.9.8 (0.9.9 install pending device reconnection)",
+  "adbReverseList": "",
+  "signedOutNudgeAlarmLines": 0,
+  "sourceChecks": {
+    "typecheck": true,
+    "nativeTestsPassed": 109,
+    "nativeTestSuites": 10,
+    "sharedCoreHashesVerified": 10,
+    "notificationConfig": true,
+    "pushManifest": true
+  },
+  "providerReauth": {
+    "providerDetectionUnitVerified": true,
+    "emailPasswordReauthDeviceVerified": false,
+    "googleReauthUnchanged": true,
+    "note": "Email password-confirm branch requires an authenticated email session; live verification deferred with SMTP/owner sign-in."
+  },
+  "downloadsCopySha256Matches": true,
+  "verifiedAt": "2026-11-19",
+  "storeReady": false,
+  "authenticatedAcceptanceComplete": false,
+  "physicalAcceptanceComplete": false
+}

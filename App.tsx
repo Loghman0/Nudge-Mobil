@@ -9,8 +9,7 @@ import {buildOnboardingPlan,ONBOARDING_KEY,parseOnboardingPlan,planQuestions,typ
 import type {DiscoveryQuestion} from './src/core/types';
 import {layout,typography,type Theme} from './src/theme';
 import {isDarkTheme,useAppearancePreference} from './src/appearance';
-import {deviceLocale,isRtl,LOCALE_KEY,localizeQuestion,matchDeviceLocale,parseLocale,setLocale,t,useLocale,type Locale} from './src/i18n';
-import {LanguagePicker} from './src/components/LanguagePicker';
+import {localizeQuestion,setLocale,t,useLocale,type Locale} from './src/i18n';
 import {Action,Choice,ProgressIndicator,StatusBanner,TopBar} from './src/components/native-ui';
 import {GoogleButton} from './src/components/GoogleButton';
 import {EmailPasswordForm} from './src/components/EmailPasswordForm';
@@ -44,37 +43,17 @@ function NativePreview(){
  const locale=useLocale();
  const dark=isDarkTheme(theme);
  const styles=useMemo(()=>makeStyles(theme),[theme]);
- const [languageChoice,setLanguageChoice]=useState<'pending'|'choosing'|'done'>('pending');
- const choosingLanguage=languageChoice==='choosing';
+ // English-only release: other translations stay in the repository but the UI never switches.
+ const choosingLanguage=false;
  useEffect(()=>{void SystemUI.setBackgroundColorAsync(theme.surface).catch(()=>{});},[theme]);
- // First launch offers the language before anything else; later launches reuse the choice.
- useEffect(()=>{let active=true;
-  void secureStorage.getItem(LOCALE_KEY).then(raw=>{
-   const saved=parseLocale(raw);
-   const chosen=saved??matchDeviceLocale(deviceLocale())??'en';
-   if(!active)return;
-   setLocale(chosen);
-   I18nManager.allowRTL(true);
-   I18nManager.forceRTL(isRtl(chosen));
-   setLanguageChoice(saved?'done':'choosing');
-  }).catch(()=>{if(active)setLanguageChoice('choosing');});
-  return()=>{active=false;};
+ useEffect(()=>{
+  setLocale('en');
+  I18nManager.allowRTL(false);
+  I18nManager.forceRTL(false);
+  // A device that already ran an Arabic build needs one relaunch to drop RTL layout.
+  if(I18nManager.getConstants().isRTL)void reloadAppAsync().catch(()=>{});
  },[]);
- const applyLocale=useCallback((next:Locale)=>{
-  setLocale(next);
-  I18nManager.allowRTL(true);
-  I18nManager.forceRTL(isRtl(next));
- },[]);
- /** Layout direction only changes after a relaunch, so RTL switches restart once. */
- const persistLocale=useCallback((next:Locale,onApplied:()=>void)=>{
-  void secureStorage.setItem(LOCALE_KEY,next).catch(()=>{});
-  applyLocale(next);
-  if(I18nManager.getConstants().isRTL!==isRtl(next))void reloadAppAsync().catch(onApplied);
-  else onApplied();
- },[applyLocale]);
- const selectLanguage=applyLocale;
- const confirmLanguage=useCallback(()=>persistLocale(locale,()=>setLanguageChoice('done')),[locale,persistLocale]);
- const changeLanguage=useCallback((next:Locale)=>persistLocale(next,()=>{}),[persistLocale]);
+ const changeLanguage=useCallback((_next:Locale)=>{setLocale('en');},[]);
  const localizeResponse=useCallback((kind:DiscoveryResponse['kind'])=>{
   const key=kind==='both'?'resp.both':kind==='depends'?'resp.depends':kind==='neither'?'resp.neither':kind==='skip'?'resp.skip':null;
   return key?t(key):'';
@@ -255,11 +234,10 @@ function NativePreview(){
   <View style={base.appSurface} pointerEvents={opening?'none':'auto'} accessibilityElementsHidden={opening} importantForAccessibility={opening?'no-hide-descendants':'auto'}>
   {(Gallery||(!auth.session&&auth.ready&&!choosingLanguage))&&<TopBar theme={theme} actions={!Gallery&&screen.kind==='question'?[{icon:'log-in-outline',label:t('topbar.signin'),onPress:()=>{setSignInOnly(true);setScreen({kind:'results'});}}]:undefined}/>}
   {auth.error?<Text accessibilityLiveRegion="assertive" style={[styles.body,{paddingHorizontal:layout.space.lg}]}>{auth.error}</Text>:null}
-  {Gallery?<Gallery theme={theme} onClose={()=>setGallery(null)}/>:!auth.ready||!draftReady||!iconsReady||languageChoice==='pending'?<StartSkeleton theme={theme}/>:auth.session?<AccountScreen key={auth.session.user.id} theme={theme} appearance={appearance} onAppearance={setAppearance} locale={locale} onLocale={changeLanguage} api={api} userId={auth.session.user.id} decisionApi={decisionApi} accountApi={accountApi} moreApi={moreApi} settingsApi={settingsApi} foundationApi={foundationApi} onReauthenticate={auth.signIn} provider={auth.provider} onReauthenticateWithPassword={auth.reauthenticateWithPassword} pushTarget={push.target} dailyTarget={deepTarget??push.dailyTarget} reminderTarget={push.reminderTarget} returnSequence={returnSequence}
+  {Gallery?<Gallery theme={theme} onClose={()=>setGallery(null)}/>:!auth.ready||!draftReady||!iconsReady?<StartSkeleton theme={theme}/>:auth.session?<AccountScreen key={auth.session.user.id} theme={theme} appearance={appearance} onAppearance={setAppearance} locale={locale} onLocale={changeLanguage} api={api} userId={auth.session.user.id} decisionApi={decisionApi} accountApi={accountApi} moreApi={moreApi} settingsApi={settingsApi} foundationApi={foundationApi} onReauthenticate={auth.signIn} provider={auth.provider} onReauthenticateWithPassword={auth.reauthenticateWithPassword} pushTarget={push.target} dailyTarget={deepTarget??push.dailyTarget} reminderTarget={push.reminderTarget} returnSequence={returnSequence}
    userLabel={typeof auth.session.user.user_metadata?.full_name==='string'&&auth.session.user.user_metadata.full_name.trim()?auth.session.user.user_metadata.full_name.slice(0,120):'Your Nudge account'} userEmail={auth.session.user.email??''} previewAnswers={!draft?.claim||draft.claim.userId===auth.session.user.id?answers:{}}
    previewQuestions={questions} onPreparePreviewClaim={preparePreviewClaim} onPreviewSaved={clearDraft} onSignOut={signOut}/>:<ScreenTransition identity={choosingLanguage?'preview-language':screen.kind==='question'?`preview-${screen.index}`:screen.kind==='intro'?'preview-intro':'preview-results'}><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={base.scroll} contentInsetAdjustmentBehavior="automatic">
    <View style={[base.content,compactPreview&&screen.kind==='question'&&base.contentCompact]}>
-    {choosingLanguage&&<LanguagePicker theme={theme} value={locale} onSelect={selectLanguage} onContinue={confirmLanguage}/>}
     {!choosingLanguage&&screen.kind==='intro'&&<>
      <Stagger index={0}><View style={base.introStage}><Image source={require('./assets/mark.png')} style={base.introMark} accessible={false}/></View></Stagger>
      <Stagger index={1}><Text accessibilityRole="header" style={styles.hero}>{t('intro.hero')}</Text></Stagger>

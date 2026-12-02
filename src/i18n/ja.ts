@@ -19,6 +19,7 @@ export const ja: Record<string, string> = {
  'act.cancel': 'キャンセル',
  'hint.answer': 'この回答を保存して、次の質問へ。',
  'hint.multi': '当てはまるものをすべて選ぶ。',
+ 'q.scenarioHint': 'この場面を想像して、合うものを選んでください。',
  'hint.multiContinue': 'これらの回答を保存して、次の質問へ。',
  'hint.back': '前の質問に戻って回答を変える。',
  'hint.backResults': '振り返りに戻る。',

@@ -32,9 +32,9 @@ function normalized(value:AccountBasics):AccountBasics{
 const sameBasics=(a:AccountBasics,b:AccountBasics)=>JSON.stringify(normalized(a))===JSON.stringify(normalized(b));
 const emptyBasics:AccountBasics={full_name:null,country:null,language:null,occupation:null};
 const dangerCopy:Record<Danger,{title:string;body:string;confirm:string;keyword:string}>={
- reset:{title:'Forget patterns?',body:'Nudge will stop using older learning.',confirm:'Forget patterns',keyword:'FORGET'},
- history:{title:'Delete history?',body:'Decisions, options and reflections are removed.',confirm:'Delete history',keyword:'DELETE HISTORY'},
- delete:{title:'Delete account?',body:'Your account and saved data are removed.',confirm:'Delete account',keyword:'DELETE'},
+ reset:{title:'account.resetPatternsTitle',body:'account.resetPatternsBody',confirm:'account.resetPatternsConfirm',keyword:'FORGET'},
+ history:{title:'account.historyTitle',body:'account.historyBody',confirm:'account.historyConfirm',keyword:'DELETE HISTORY'},
+ delete:{title:'account.deleteTitle',body:'account.deleteBody',confirm:'account.deleteConfirm',keyword:'DELETE'},
 };
 export interface AccountToolsProps{theme:Theme;api:AccountApi;onSignOut:()=>Promise<void>;onReauthenticate?:()=>Promise<void>;provider?:AuthProvider;onReauthenticateWithPassword?:(password:string)=>Promise<void>;onDataChanged?:()=>Promise<void>|void;onTermsAccepted?:()=>Promise<void>|void;onDecision?:(id:string)=>void;onExit?:()=>void;onPrivacyPage?:()=>void;onExitPage?:()=>void;onHeader?:(header:{title:string;back:()=>void}|null)=>void;checksDue?:number;onChecksChanged?:(count:number)=>void;appearance:Appearance;onAppearance:(appearance:Appearance)=>void;locale:Locale;onLocale:(locale:Locale)=>void}
 /** Owns its own scroll and pinned footer so Edit profile can keep Save on screen. */
@@ -72,9 +72,9 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
  // The shell draws the back arrow, so it needs this section's title and the way back to the menu.
  useEffect(()=>{
   if(!onHeader)return;
-  onHeader(section==='menu'?null:{title:section==='basics'?'Edit profile':section==='privacy'?'Privacy & data':section==='terms'?'Terms':'Check-ins',back:requestBack});
+  onHeader(section==='menu'?null:{title:section==='basics'?t('account.titleEdit'):section==='privacy'?t('account.titlePrivacy'):section==='terms'?t('account.titleTerms'):t('account.titleCheckins'),back:requestBack});
  },[section,onHeader,requestBack]);
- function report(reason:unknown){if(!mounted.current)return;setError(reason instanceof AccountApiError?reason.message:'Could not finish this account step. Reload before trying again.');setReauth(reason instanceof AccountApiError&&reason.code==='reauthenticate');}
+ function report(reason:unknown){if(!mounted.current)return;setError(reason instanceof AccountApiError?reason.message:t('account.error'));setReauth(reason instanceof AccountApiError&&reason.code==='reauthenticate');}
  async function load(){
   const epoch=++version.current,result=await api.profile();
   if(!mounted.current||epoch!==version.current)return null;
@@ -88,10 +88,10 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
   if(locked.current||disabled)return;locked.current=true;setBusy(true);setError('');setNotice('');setReauth(false);
   try{
    await run();if(!mounted.current)return;
-   if(options.deleted){setNotice('Account deleted.');await onSignOut();return;}
+   if(options.deleted){setNotice(t('account.deleted'));await onSignOut();return;}
    setDanger(null);setConfirmation('');setNotice(message);
    // The write succeeded. Never present a failed refresh as a failed write.
-   try{if(options.privacy)await onDataChanged?.();if(options.terms)await onTermsAccepted?.();await load();}catch{if(mounted.current){setUncertain(true);setNotice(message+' Reload to see the latest account.');}}
+   try{if(options.privacy)await onDataChanged?.();if(options.terms)await onTermsAccepted?.();await load();}catch{if(mounted.current){setUncertain(true);setNotice(t('account.savedReload',{message}));}}
   }catch(reason){if(mounted.current){report(reason);if(!(reason instanceof AccountApiError)||reason.status===0||reason.status>=500)setUncertain(true);}}
   finally{locked.current=false;if(mounted.current)setBusy(false);}
  }
@@ -108,9 +108,9 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
     setCheckins(next);onChecksChanged?.(next.filter(row=>!row.read_at).length);
    }
   }
-  catch(reason){report(reason);if(mounted.current)setNotice('Refresh check-ins to confirm their status.');}finally{locked.current=false;if(mounted.current)setBusy(false);}
+  catch(reason){report(reason);if(mounted.current)setNotice(t('account.checkinsRefresh'));}finally{locked.current=false;if(mounted.current)setBusy(false);}
  }
- async function openPolicy(path:string){try{await Linking.openURL('https://projectnudge.vercel.app'+path);}catch{if(mounted.current)setError('Could not open your browser. Try again.');}}
+ async function openPolicy(path:string){try{await Linking.openURL('https://projectnudge.vercel.app'+path);}catch{if(mounted.current)setError(t('account.browserError'));}}
  async function reconnectGoogle(){
   if(googleLock.current||!onReauthenticate)return;
   googleLock.current=true;setOpeningGoogle(true);
@@ -121,14 +121,14 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
   if(reauthLock.current||!onReauthenticateWithPassword||!reauthPassword)return;
   reauthLock.current=true;setReauthBusy(true);
   try{await onReauthenticateWithPassword(reauthPassword);if(mounted.current){setReauthPassword('');await reload();}}
-  catch(reason){if(mounted.current){setError(reason instanceof Error?reason.message:'Could not confirm your password. Try again.');setReauth(true);}}
+  catch(reason){if(mounted.current){setError(reason instanceof Error?reason.message:t('account.passwordError'));setReauth(true);}}
   finally{reauthLock.current=false;if(mounted.current)setReauthBusy(false);}
  }
  function chooseDanger(next:Danger){setDanger(next);setConfirmation('');setError('');}
  function openPicker(kind:Picker){setPickerQuery('');setPicker(kind);}
  function chooseCountry(value:string){setBasics(current=>({...current,country:value}));setPicker(null);}
  function chooseLanguage(value:string){setBasics(current=>({...current,language:value}));setPicker(null);}
- function saveBasics(){if(disabled||!dirty)return;void mutate(()=>api.basics(normalized(basics)),'Profile saved.');}
+ function saveBasics(){if(disabled||!dirty)return;void mutate(()=>api.basics(normalized(basics)),t('account.profileSaved'));}
  function discardChanges(){setBasics(savedBasics);setDiscardOpen(false);setSection('menu');}
  async function confirmSignOut(){setSignOutOpen(false);try{await onSignOut();}catch(reason){report(reason);}}
  function scrollToField(key:string){
@@ -136,153 +136,134 @@ export function AccountTools({theme,api,onSignOut,onReauthenticate,provider='oth
   if(y===undefined)return;
   setTimeout(()=>scroll.current?.scrollTo({y:Math.max(0,y-12),animated:true}),180);
  }
- const showSettings=useSkeleton(loading),showChecks=useSkeleton(busy&&!checksLoaded);
+ const showChecks=useSkeleton(busy&&!checksLoaded);
  return <View style={styles.shell}>
   <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={styles.shell}>
-   <ScrollView ref={scroll} style={styles.shell} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-    <View style={styles.content}>
-     {showSettings&&<RowsSkeleton theme={theme} count={8}/>}
+   <ScrollView ref={scroll} style={styles.shell} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={ui.pageScroll}>
+    <View style={ui.pageContent}>
      {!!notice&&<StatusBanner theme={theme}>{notice}</StatusBanner>}
      {!!error&&<Card theme={theme}><StatusBanner theme={theme} tone="danger">{error}</StatusBanner>
       {reauth&&provider==='email'&&onReauthenticateWithPassword?<View style={ui.smallStack}>
-       <Copy theme={theme} kind="caption">Confirm your password to continue with this account.</Copy>
-       <TextField label="Password" value={reauthPassword} onChange={setReauthPassword} theme={theme} secure disabled={busy||reauthBusy} autoComplete="password" textContentType="password" placeholder="Your password" returnKeyType="done" onSubmitEditing={()=>void reconnectEmail()}/>
-       <Action primary label="Confirm and continue" theme={theme} busy={reauthBusy} disabled={busy||reauthBusy||!reauthPassword} onPress={()=>void reconnectEmail()}/>
+       <Copy theme={theme} kind="caption">{t('account.confirmPasswordBody')}</Copy>
+       <TextField label={t('account.password')} value={reauthPassword} onChange={setReauthPassword} theme={theme} secure disabled={busy||reauthBusy} autoComplete="password" textContentType="password" placeholder={t('account.passwordPlaceholder')} returnKeyType="done" onSubmitEditing={()=>void reconnectEmail()}/>
+       <Action primary label={t('account.confirmContinue')} theme={theme} busy={reauthBusy} disabled={busy||reauthBusy||!reauthPassword} onPress={()=>void reconnectEmail()}/>
       </View>:reauth&&onReauthenticate?<GoogleButton label={t('account.googleAgain')} disabled={busy} busy={openingGoogle} onPress={()=>void reconnectGoogle()}/>:null}
-      <Action label="Reload account" theme={theme} disabled={busy} onPress={()=>void reload()}/></Card>}
-     {uncertain&&!error&&<Action label="Reload account before continuing" theme={theme} disabled={busy} onPress={()=>void reload()}/>}
-     {section==='menu'&&!showSettings&&<>
+      <Action label={t('account.reload')} theme={theme} disabled={busy} onPress={()=>void reload()}/></Card>}
+     {uncertain&&!error&&<Action label={t('account.reloadBefore')} theme={theme} disabled={busy} onPress={()=>void reload()}/>}
+     {section==='menu'&&<>
       <Copy theme={theme} kind="caption">{t('account.profile')}</Copy>
-      <Card theme={theme} style={styles.rowCard}>
-       <ListRow compact icon="person-circle-outline" label={t('account.editProfile')} description={t('account.editProfileDesc')} theme={theme} disabled={disabled} onPress={()=>setSection('basics')}/>
+      <Card theme={theme} style={ui.rowCard}>
+       <ListRow icon="person-circle-outline" label={t('account.editProfile')} description={t('account.editProfileDesc')} theme={theme} disabled={disabled} onPress={()=>setSection('basics')}/>
       </Card>
       <Copy theme={theme} kind="caption">{t('account.app')}</Copy>
-      <Card theme={theme} style={styles.rowCard}>
-       <ListRow compact divider icon="contrast-outline" label={t('account.appearance')} value={t(`appearance.${appearance}`)} theme={theme} disabled={disabled} onPress={()=>setAppearanceOpen(true)}/>
-       <ListRow compact divider icon="language-outline" label={t('account.language')} value={LOCALES.find(option=>option.id===locale)?.native} theme={theme} disabled={disabled} onPress={()=>setAppLanguageOpen(true)}/>
-       <ListRow compact divider icon="volume-high-outline" label={t('account.sounds')} theme={theme} disabled={disabled} toggle={{value:feedback.preferences.sound,onChange:value=>void feedback.setPreference('sound',value)}}/>
-       <ListRow compact icon="notifications-outline" label={t('account.checkins')} value={checksDue>0?t('account.due',{count:checksDue}):t('account.noneDue')} dot={checksDue>0?'due':undefined} theme={theme} disabled={disabled} onPress={()=>void loadChecks()}/>
+      <Card theme={theme} style={ui.rowCard}>
+       <ListRow divider icon="contrast-outline" label={t('account.appearance')} value={t(`appearance.${appearance}`)} theme={theme} disabled={disabled} onPress={()=>setAppearanceOpen(true)}/>
+       <ListRow divider icon="volume-high-outline" label={t('account.sounds')} theme={theme} disabled={disabled} toggle={{value:feedback.preferences.sound,onChange:value=>void feedback.setPreference('sound',value)}}/>
+       <ListRow icon="notifications-outline" label={t('account.checkins')} value={checksDue>0?t('account.due',{count:checksDue}):t('account.noneDue')} dot={checksDue>0?'due':undefined} theme={theme} disabled={disabled} onPress={()=>void loadChecks()}/>
       </Card>
       <Copy theme={theme} kind="caption">{t('account.privacy')}</Copy>
-      <Card theme={theme} style={styles.rowCard}>
-       <ListRow compact divider icon="shield-checkmark-outline" label={t('account.privacyData')} theme={theme} disabled={disabled} onPress={()=>setSection('privacy')}/>
-       <ListRow compact divider icon="document-text-outline" label={t('account.policy')} theme={theme} disabled={disabled} onPress={onPrivacyPage??(()=>void openPolicy('/privacy'))}/>
-       <ListRow compact icon="reader-outline" label={t('account.terms')} status={data&&data.profile.terms_version!==data.policyVersion?{tone:'pending',text:t('account.review')}:undefined} theme={theme} disabled={disabled} onPress={()=>setSection('terms')}/>
+      <Card theme={theme} style={ui.rowCard}>
+       <ListRow divider icon="shield-checkmark-outline" label={t('account.privacyData')} theme={theme} disabled={disabled} onPress={()=>setSection('privacy')}/>
+       <ListRow divider icon="document-text-outline" label={t('account.policy')} theme={theme} disabled={disabled} onPress={onPrivacyPage??(()=>void openPolicy('/privacy'))}/>
+       <ListRow icon="reader-outline" label={t('account.terms')} status={data&&data.profile.terms_version!==data.policyVersion?{tone:'pending',text:t('account.review')}:undefined} theme={theme} disabled={disabled} onPress={()=>setSection('terms')}/>
       </Card>
       <Copy theme={theme} kind="caption">{t('account.session')}</Copy>
-      <Card theme={theme} style={styles.rowCard}>
-       <ListRow compact divider icon="log-out-outline" label={t('account.signOut')} theme={theme} disabled={disabled} onPress={()=>setSignOutOpen(true)}/>
-       <ListRow compact icon="exit-outline" label={t('account.leave')} tone="danger" theme={theme} disabled={disabled||!onExitPage} onPress={()=>onExitPage?.()}/>
+      <Card theme={theme} style={ui.rowCard}>
+       <ListRow divider icon="log-out-outline" label={t('account.signOut')} theme={theme} disabled={disabled} onPress={()=>setSignOutOpen(true)}/>
+       <ListRow icon="exit-outline" label={t('account.leave')} tone="danger" theme={theme} disabled={disabled||!onExitPage} onPress={()=>onExitPage?.()}/>
       </Card>
       {!!feedback.error&&<Copy theme={theme} live>{feedback.error}</Copy>}
      </>}
-     {section==='basics'&&data&&!showSettings&&<Card theme={theme} style={styles.formCard}>
+     {section==='basics'&&data&&<Card theme={theme} style={ui.formCard}>
       <View onLayout={event=>{fieldY.current.name=event.nativeEvent.layout.y;}}>
-       <TextField label="Name" value={basics.full_name??''} onChange={value=>setBasics(current=>({...current,full_name:value}))} maxLength={80} placeholder="Your name" disabled={disabled} theme={theme} onFocus={()=>scrollToField('name')} returnKeyType="next"/>
+       <TextField label={t('account.name')} value={basics.full_name??''} onChange={value=>setBasics(current=>({...current,full_name:value}))} maxLength={80} placeholder={t('account.namePlaceholder')} disabled={disabled} theme={theme} onFocus={()=>scrollToField('name')} returnKeyType="next"/>
       </View>
       <View onLayout={event=>{fieldY.current.country=event.nativeEvent.layout.y;}}>
-       <ListRow compact icon="globe-outline" label="Country" value={displayCountry||'Not set'} theme={theme} disabled={disabled} onPress={()=>openPicker('country')}/>
-      </View>
-      <View onLayout={event=>{fieldY.current.language=event.nativeEvent.layout.y;}}>
-       <ListRow compact icon="language-outline" label="Language" value={displayLanguage||'Not set'} theme={theme} disabled={disabled} onPress={()=>openPicker('language')}/>
+       <ListRow icon="globe-outline" label={t('account.country')} value={displayCountry||t('common.notSet')} theme={theme} disabled={disabled} onPress={()=>openPicker('country')}/>
       </View>
       <View onLayout={event=>{fieldY.current.occupation=event.nativeEvent.layout.y;}}>
-       <TextField label="Occupation" value={basics.occupation??''} onChange={value=>setBasics(current=>({...current,occupation:value}))} maxLength={80} placeholder="What you spend your days on" disabled={disabled} theme={theme} onFocus={()=>scrollToField('occupation')} returnKeyType="done"/>
+       <TextField label={t('account.occupation')} value={basics.occupation??''} onChange={value=>setBasics(current=>({...current,occupation:value}))} maxLength={80} placeholder={t('account.occupationPlaceholder')} disabled={disabled} theme={theme} onFocus={()=>scrollToField('occupation')} returnKeyType="done"/>
       </View>
      </Card>}
      {section==='privacy'&&data&&<>
-      {(data.aiAvailable||data.profile.ai_enabled)&&<Card theme={theme} style={styles.formCard}>
-       <Copy theme={theme} kind="title">AI assistance</Copy>
-       <Copy theme={theme} kind="muted">AI can process questions, notes and decision summaries.</Copy>
-       {data.profile.terms_version!==data.policyVersion&&<Action label="Review terms" theme={theme} disabled={disabled} onPress={()=>setSection('terms')}/>}
-       <Action label={data.profile.ai_enabled?'Turn off AI':'Turn on AI'} theme={theme} disabled={disabled||!data.profile.ai_enabled&&(!data.aiAvailable||data.profile.terms_version!==data.policyVersion)} selected={data.profile.ai_enabled} onPress={()=>void mutate(()=>api.ai(!data.profile.ai_enabled),data.profile.ai_enabled?'AI assistance turned off. Saved comparison settings and explanations were cleared.':'AI assistance turned on.',{privacy:true})}/>
+      {(data.aiAvailable||data.profile.ai_enabled)&&<Card theme={theme} style={ui.formCard}>
+       <Copy theme={theme} kind="title">{t('account.aiTitle')}</Copy>
+       <Copy theme={theme} kind="muted">{t('account.aiBody')}</Copy>
+       {data.profile.terms_version!==data.policyVersion&&<Action label={t('account.reviewTerms')} theme={theme} disabled={disabled} onPress={()=>setSection('terms')}/>}
+       <Action label={data.profile.ai_enabled?t('account.turnOffAi'):t('account.turnOnAi')} theme={theme} disabled={disabled||!data.profile.ai_enabled&&(!data.aiAvailable||data.profile.terms_version!==data.policyVersion)} selected={data.profile.ai_enabled} onPress={()=>void mutate(()=>api.ai(!data.profile.ai_enabled),data.profile.ai_enabled?t('account.aiOffNotice'):t('account.aiOnNotice'),{privacy:true})}/>
       </Card>}
-      <Action label="Privacy policy" hint="Opens in your browser" theme={theme} onPress={()=>void openPolicy('/privacy')}/>
-      <Card theme={theme} style={styles.rowCard}>
-       <ListRow compact divider icon="refresh-outline" label="Forget learned patterns" theme={theme} disabled={disabled} onPress={()=>chooseDanger('reset')}/>
-       <ListRow compact divider icon="trash-outline" label="Delete decision history" theme={theme} disabled={disabled} onPress={()=>chooseDanger('history')}/>
-       <ListRow compact icon="person-remove-outline" label="Delete account" tone="danger" theme={theme} disabled={disabled} onPress={()=>chooseDanger('delete')}/>
+      <Action label={t('account.policy')} hint={t('account.policyHint')} theme={theme} onPress={()=>void openPolicy('/privacy')}/>
+      <Card theme={theme} style={ui.rowCard}>
+       <ListRow divider icon="refresh-outline" label={t('account.forgetPatterns')} theme={theme} disabled={disabled} onPress={()=>chooseDanger('reset')}/>
+       <ListRow divider icon="trash-outline" label={t('account.deleteHistory')} theme={theme} disabled={disabled} onPress={()=>chooseDanger('history')}/>
+       <ListRow icon="person-remove-outline" label={t('account.deleteAccount')} tone="danger" theme={theme} disabled={disabled} onPress={()=>chooseDanger('delete')}/>
       </Card>
      </>}
-     {section==='terms'&&data&&<Card theme={theme} style={styles.formCard}>
-      <Copy theme={theme} kind="title">Your agreement</Copy>
-      <Copy theme={theme} kind="muted">You must be {data.minimumAge}+ and accept the Terms to use Nudge.</Copy>
-      <Action label="Read Terms" hint="Opens in your browser" theme={theme} onPress={()=>void openPolicy('/terms')}/>
-      <Action label="Read Privacy policy" hint="Opens in your browser" theme={theme} onPress={()=>void openPolicy('/privacy')}/>
-      <Action label={`Age ${data.minimumAge}+`} theme={theme} selected={eligible} disabled={disabled} onPress={()=>setEligible(!eligible)}/>
-      <Action label="Accept terms" theme={theme} selected={accepted} disabled={disabled} onPress={()=>setAccepted(!accepted)}/>
-      <Action label="Save agreement" theme={theme} primary disabled={disabled||!eligible||!accepted} onPress={()=>void mutate(()=>api.terms(data.policyVersion,true,true),'Your agreement is saved.',{terms:true})}/>
+     {section==='terms'&&data&&<Card theme={theme} style={ui.formCard}>
+      <Copy theme={theme} kind="title">{t('account.agreementTitle')}</Copy>
+      <Copy theme={theme} kind="muted">{t('account.agreementBody',{age:data.minimumAge})}</Copy>
+      <Action label={t('account.readTerms')} hint={t('account.policyHint')} theme={theme} onPress={()=>void openPolicy('/terms')}/>
+      <Action label={t('account.readPrivacy')} hint={t('account.policyHint')} theme={theme} onPress={()=>void openPolicy('/privacy')}/>
+      <Action label={t('account.age',{age:data.minimumAge})} theme={theme} selected={eligible} disabled={disabled} onPress={()=>setEligible(!eligible)}/>
+      <Action label={t('account.acceptTerms')} theme={theme} selected={accepted} disabled={disabled} onPress={()=>setAccepted(!accepted)}/>
+      <Action label={t('account.saveAgreement')} theme={theme} primary disabled={disabled||!eligible||!accepted} onPress={()=>void mutate(()=>api.terms(data.policyVersion,true,true),t('account.agreementSaved'),{terms:true})}/>
      </Card>}
      {section==='checkins'&&<View style={ui.smallStack}>
       {showChecks&&<RowsSkeleton theme={theme} count={4}/>}
-      {checksLoaded&&!showChecks&&!checkins.length&&<Card theme={theme}><Copy theme={theme} kind="muted">No check-ins yet.</Copy><Action label="Refresh" theme={theme} disabled={busy} onPress={()=>void loadChecks()}/></Card>}
-      {!showChecks&&!!checkins.length&&<Card theme={theme} style={styles.rowCard}>
-       {sortedChecks.map((check,index)=><ListRow key={check.id} compact divider={index<sortedChecks.length-1} icon={check.read_at?'checkmark-circle-outline':'notifications-outline'} label={check.title} value={check.read_at?'Done':'Due'} dot={check.read_at?'done':'due'} theme={theme} disabled={disabled}
+      {checksLoaded&&!showChecks&&!checkins.length&&<Card theme={theme}><Copy theme={theme} kind="muted">{t('account.checkinsEmpty')}</Copy><Action label={t('common.refresh')} theme={theme} disabled={busy} onPress={()=>void loadChecks()}/></Card>}
+      {!showChecks&&!!checkins.length&&<Card theme={theme} style={ui.rowCard}>
+       {sortedChecks.map((check,index)=><ListRow key={check.id} divider={index<sortedChecks.length-1} icon={check.read_at?'checkmark-circle-outline':'notifications-outline'} label={check.title} value={check.read_at?t('account.checkDone'):t('account.checkDue')} dot={check.read_at?'done':'due'} theme={theme} disabled={disabled}
         onPress={check.payload.decision_id&&onDecision?()=>onDecision(check.payload.decision_id!):undefined}/>)}
       </Card>}
-      {checkins.some(check=>!check.read_at)&&<Action label="Dismiss all" theme={theme} disabled={disabled} onPress={()=>void dismiss('all')}/>}
-      {!!checkins.length&&<Action label="Refresh" theme={theme} disabled={busy} onPress={()=>void loadChecks()}/>}
+      {checkins.some(check=>!check.read_at)&&<Action label={t('account.dismissAll')} theme={theme} disabled={disabled} onPress={()=>void dismiss('all')}/>}
+      {!!checkins.length&&<Action label={t('common.refresh')} theme={theme} disabled={busy} onPress={()=>void loadChecks()}/>}
      </View>}
     </View>
    </ScrollView>
-   {section==='basics'&&data&&<View style={[styles.footer,{backgroundColor:theme.surface,borderColor:theme.line}]}>
-    <View style={styles.footerContent}><Action label="Save" theme={theme} primary busy={busy} disabled={disabled||!dirty} onPress={saveBasics}/></View>
+   {section==='basics'&&data&&<View style={[ui.pageFooter,{backgroundColor:theme.surface,borderColor:theme.line}]}>
+    <View style={ui.pageFooterContent}><Action label={t('act.save')} theme={theme} primary busy={busy} disabled={disabled||!dirty} onPress={saveBasics}/></View>
    </View>}
   </KeyboardAvoidingView>
-  <ActionMenu visible={signOutOpen} title="Sign out?" theme={theme} onClose={()=>setSignOutOpen(false)}
-   footer={<><Action label="Sign out" theme={theme} primary disabled={busy} onPress={()=>void confirmSignOut()}/><Action label="Stay signed in" theme={theme} variant="quiet" disabled={busy} onPress={()=>setSignOutOpen(false)}/></>}>
-   <Copy theme={theme} kind="muted">Notifications stop on this device.</Copy>
+  <ActionMenu visible={signOutOpen} title={t('account.signOutTitle')} theme={theme} onClose={()=>setSignOutOpen(false)}
+   footer={<><Action label={t('account.signOut')} theme={theme} primary disabled={busy} onPress={()=>void confirmSignOut()}/><Action label={t('account.staySignedIn')} theme={theme} variant="quiet" disabled={busy} onPress={()=>setSignOutOpen(false)}/></>}>
+   <Copy theme={theme} kind="muted">{t('account.signOutBody')}</Copy>
   </ActionMenu>
-  <ActionMenu visible={discardOpen} title="Discard changes?" theme={theme} onClose={()=>setDiscardOpen(false)}
-   footer={<><Action label="Discard" theme={theme} variant="danger" onPress={discardChanges}/><Action label="Keep editing" theme={theme} variant="quiet" onPress={()=>setDiscardOpen(false)}/></>}>
-   <Copy theme={theme} kind="muted">Your edits will not be saved.</Copy>
+  <ActionMenu visible={discardOpen} title={t('account.discardTitle')} theme={theme} onClose={()=>setDiscardOpen(false)}
+   footer={<><Action label={t('account.discard')} theme={theme} variant="danger" onPress={discardChanges}/><Action label={t('account.keepEditing')} theme={theme} variant="quiet" onPress={()=>setDiscardOpen(false)}/></>}>
+   <Copy theme={theme} kind="muted">{t('account.discardBody')}</Copy>
   </ActionMenu>
-  <ActionMenu visible={!!danger} title={danger?dangerCopy[danger].title:''} theme={theme} onClose={()=>{setDanger(null);setConfirmation('');}}
-   footer={danger?<><Action label={dangerCopy[danger].confirm} theme={theme} variant="danger" disabled={disabled||confirmation!==dangerCopy[danger].keyword} onPress={()=>{
-    if(danger==='reset')void mutate(()=>api.reset('FORGET'),'Learned patterns reset.',{privacy:true});
-    else if(danger==='history')void mutate(()=>api.deleteHistory('DELETE HISTORY'),'Decision history deleted.',{privacy:true});
-    else void mutate(()=>api.deleteAccount('DELETE'),'Account deleted.',{deleted:true});
-   }}/><Action label="Keep my data" theme={theme} variant="quiet" disabled={busy} onPress={()=>{setDanger(null);setConfirmation('');}}/></>:null}>
+  <ActionMenu visible={!!danger} title={danger?t(dangerCopy[danger].title):''} theme={theme} onClose={()=>{setDanger(null);setConfirmation('');}}
+   footer={danger?<><Action label={t(dangerCopy[danger].confirm)} theme={theme} variant="danger" disabled={disabled||confirmation!==dangerCopy[danger].keyword} onPress={()=>{
+    if(danger==='reset')void mutate(()=>api.reset('FORGET'),t('account.learnedReset'),{privacy:true});
+    else if(danger==='history')void mutate(()=>api.deleteHistory('DELETE HISTORY'),t('account.historyDeleted'),{privacy:true});
+    else void mutate(()=>api.deleteAccount('DELETE'),t('account.deleted'),{deleted:true});
+   }}/><Action label={t('account.keepData')} theme={theme} variant="quiet" disabled={busy} onPress={()=>{setDanger(null);setConfirmation('');}}/></>:null}>
    {danger&&<>
-    <Copy theme={theme} kind="muted">{dangerCopy[danger].body}</Copy>
-    <TextField label={`Type ${dangerCopy[danger].keyword} to confirm`} value={confirmation} onChange={setConfirmation} theme={theme} autoCapitalize="characters" autoCorrect={false} placeholder={dangerCopy[danger].keyword} disabled={disabled}/>
+    <Copy theme={theme} kind="muted">{t(dangerCopy[danger].body)}</Copy>
+    <TextField label={t('account.typeToConfirm',{keyword:dangerCopy[danger].keyword})} value={confirmation} onChange={setConfirmation} theme={theme} autoCapitalize="characters" autoCorrect={false} placeholder={dangerCopy[danger].keyword} disabled={disabled}/>
    </>}
   </ActionMenu>
-  <ActionMenu visible={!!picker} title={picker==='country'?'Country':'Language'} theme={theme} onClose={()=>setPicker(null)}>
+  <ActionMenu visible={!!picker} title={picker==='language'?t('account.languageTitle'):t('account.country')} theme={theme} onClose={()=>setPicker(null)}>
    <View style={ui.smallStack}>
-    <TextField label="Search" value={pickerQuery} onChange={setPickerQuery} theme={theme} placeholder={picker==='country'?'Search countries':'Search languages'} autoCapitalize="none" autoCorrect={false}/>
-    <View>{pickerOptions.map(option=><Pressable key={option} accessibilityRole="radio" accessibilityState={{selected:option===pickerCurrent}} onPress={()=>picker==='country'?chooseCountry(option):chooseLanguage(option)}
-     style={({pressed})=>[styles.pickerRow,{backgroundColor:pressed?theme.selection:'transparent'}]}>
+    <TextField label={t('common.search')} value={pickerQuery} onChange={setPickerQuery} theme={theme} placeholder={picker==='language'?t('account.searchLanguages'):t('account.searchCountries')} autoCapitalize="none" autoCorrect={false}/>
+    <View>{pickerOptions.map(option=><Pressable key={option} accessibilityRole="radio" accessibilityState={{checked:option===pickerCurrent}} onPress={()=>picker==='country'?chooseCountry(option):chooseLanguage(option)}
+     style={({pressed})=>[ui.pickerRow,{backgroundColor:pressed?theme.selection:'transparent'}]}>
      <Text style={[typography.body,{color:theme.text,flex:1}]}>{option}</Text>
      {option===pickerCurrent?<Ionicons name="checkmark" size={20} color={theme.accent}/>:null}
     </Pressable>)}</View>
-    {!pickerOptions.length&&<Copy theme={theme} kind="muted">No matches.</Copy>}
+    {!pickerOptions.length&&<Copy theme={theme} kind="muted">{t('account.noMatches')}</Copy>}
    </View>
   </ActionMenu>
   <ActionMenu visible={appearanceOpen} title={t('appearance.title')} theme={theme} onClose={()=>setAppearanceOpen(false)}>
    <Copy theme={theme} kind="muted">{t('appearance.body')}</Copy>
    <View>{appearanceOptions.map(option=><Pressable key={option} accessibilityRole="radio" accessibilityState={{selected:appearance===option}} onPress={()=>{onAppearance(option);setAppearanceOpen(false);}}
-    style={({pressed})=>[styles.pickerRow,{backgroundColor:pressed?theme.selection:'transparent'}]}>
+    style={({pressed})=>[ui.pickerRow,{backgroundColor:pressed?theme.selection:'transparent'}]}>
     <Text style={[typography.body,{color:theme.text,flex:1}]}>{t(`appearance.${option}`)}</Text>
     {appearance===option?<Ionicons name="checkmark" size={20} color={theme.accent}/>:null}
-   </Pressable>)}</View>
-  </ActionMenu>
-  <ActionMenu visible={appLanguageOpen} title={t('account.language')} theme={theme} onClose={()=>setAppLanguageOpen(false)}>
-   <View>{LOCALES.map(option=><Pressable key={option.id} accessibilityRole="radio" accessibilityState={{selected:locale===option.id}} onPress={()=>{onLocale(option.id);setAppLanguageOpen(false);}}
-    style={({pressed})=>[styles.pickerRow,{backgroundColor:pressed?theme.selection:'transparent'}]}>
-    <Text style={[typography.body,{color:theme.text,flex:1}]}>{option.native}</Text>
-    {locale===option.id?<Ionicons name="checkmark" size={20} color={theme.accent}/>:null}
    </Pressable>)}</View>
   </ActionMenu>
  </View>;
 }
 const styles=StyleSheet.create({
  shell:{flex:1},
- scroll:{flexGrow:1,paddingHorizontal:layout.gutter,paddingTop:layout.space.sm,paddingBottom:layout.space.md},
- content:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center',gap:layout.space.md},
- rowCard:{paddingVertical:4,gap:0},
- formCard:{gap:12},
- footer:{borderTopWidth:1,paddingHorizontal:layout.gutter,paddingVertical:layout.space.sm},
- footerContent:{width:'100%',maxWidth:layout.maxWidth,alignSelf:'center'},
- pickerRow:{minHeight:layout.target,flexDirection:'row',alignItems:'center',gap:layout.space.sm,paddingHorizontal:layout.space.sm,borderRadius:layout.radius.small},
 });
